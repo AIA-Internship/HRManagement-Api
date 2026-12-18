@@ -1,22 +1,14 @@
 @page "/Timesheet/Employee/Dashboard"
 @model HRManagement.Web.Pages.Modules.Timesheet.DashboardModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
-    ViewData["Title"] = "Intern Dashboard";
+    ViewData["Title"] = "Employee Dashboard";
 }
 
 @section Styles {
     <link rel="stylesheet" href="~/apps/modules/timesheet/css/timesheet-management.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/apps/modules/timesheet/css/supervisor-home.css" asp-append-version="true" />
     <style>
-        /* MAIN LAYOUT WRAPPER */
-        .intern-dashboard-container { 
-            padding: 30px; 
-        }
-
-        /* FLEX STRETCH FIX (FORCE EQUAL HEIGHT) */
-        .equal-height-row { display: flex !important; flex-wrap: wrap; align-items: stretch; }
-        .equal-height-col { display: flex !important; flex-direction: column; }
-
-        /* AIA SIGNATURE CARDS */
         .aia-glass-card {
             background: #FFFFFF;
             border-radius: 20px;
@@ -28,9 +20,8 @@
             flex-direction: column;
         }
 
-        /* CARDS MUST FILL PARENT HEIGHT */
-        .todo-sidebar-card { height: 100%; flex: 1 1 auto; }
-        .allocation-hub-card { flex: 1 1 auto; }
+        .todo-sidebar-card,
+        .allocation-hub-card { height: 100%; }
         
         .todo-header, .status-header, .allocation-header { flex-shrink: 0; }
         .todo-content, .status-body, .allocation-grid { flex-grow: 1; display: flex; flex-direction: column; }
@@ -55,11 +46,15 @@
             flex-direction: column;
             align-items: center;
             justify-content: flex-start;
+            min-height: 0;
             padding: 24px 30px;
             color: #A1A5B7;
             font-weight: 600;
             text-align: center;
-            max-height: 600px;
+            max-height: none;
+            overflow-y: hidden;
+        }
+        .todo-content.todo-content--scrollable {
             overflow-y: auto;
         }
         .todo-illustration {
@@ -74,58 +69,8 @@
             border-top: 1px solid #F1F4F9;
         }
 
-        /* RIGHT PANEL COMPONENTS */
-        .greeting-section {
-            margin-bottom: 35px;
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-        }
-        .greeting-text h1 {
-            font-size: 2.2rem;
-            font-weight: 900;
-            color: #181C32;
-            margin: 0;
-            letter-spacing: -1px;
-        }
-        .greeting-text span {
-            font-size: 0.85rem;
-            font-weight: 850;
-            color: #A1A5B7;
-            text-transform: uppercase;
-            letter-spacing: 1.5px;
-            margin-top: 8px;
-            display: block;
-        }
-
-        .submission-status-card { margin-bottom: 25px; }
-        .status-header {
-            padding: 22px 30px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid #F1F4F9;
-        }
-        .status-header h3 {
-            font-size: 1.15rem;
-            font-weight: 850;
-            margin: 0;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            color: #181C32;
-        }
-        .status-pill-lite {
-            background: #FEFCE8; color: #854D0E; border-radius: 8px; padding: 6px 14px; border: 1px solid #FEF9C3;
-            font-size: 0.7rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;
-        }
-
-        .status-body { padding: 35px 30px; }
-        .data-label-small { font-size: 0.65rem; font-weight: 850; color: #A1A5B7; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; display: block; }
-        .data-value-main { font-size: 1.85rem; font-weight: 900; color: #181C32; line-height: 1; }
         .text-brand-red { color: #D31145 !important; }
 
-        /* ALLOCATION HUB */
         .allocation-hub-card { flex-grow: 1; display: flex; flex-direction: column; }
         .allocation-header { padding: 24px 30px; display: flex; justify-content: space-between; align-items: center; }
         .allocation-grid { 
@@ -151,7 +96,6 @@
         .proj-bar-container { height: 4px; border-radius: 10px; background: #F1F4F9; overflow: hidden; }
         .proj-bar-inner { height: 100%; border-radius: 10px; }
 
-        /* BUTTONS */
         .btn-brand-sm, .btn-standard-sm { 
             height: 48px !important; 
             padding: 0 28px !important; 
@@ -170,22 +114,54 @@
     </style>
 }
 
-<div class="d-flex flex-column flex-column-fluid mt-3 app-container-full page-wrapper-stretch">
-    <div id="kt_app_content" class="app-content flex-column-fluid">
-        <div id="kt_app_content_container" class="app-container container-fluid d-flex flex-column flex-column-fluid">
-    <div class="row g-8 equal-height-row">
-        
-        <!-- LEFT PANEL: TO DO LIST -->
-        <div class="col-lg-4 equal-height-col">
-            <div class="aia-glass-card todo-sidebar-card">
+<div class="supervisor-home employee-home app-container container-fluid">
+    <nav aria-label="breadcrumb" class="supervisor-home-breadcrumb">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item active" aria-current="page">Dashboard</li>
+        </ol>
+    </nav>
+
+    <div class="supervisor-bento-grid">
+        <section class="supervisor-home-hero">
+            <div class="supervisor-home-hero-copy">
+                <span class="supervisor-home-eyebrow">EMPLOYEE DASHBOARD</span>
+                <h1 id="welcome_text">Good Morning</h1>
+                <p>Monitor your daily tasks and monthly timesheet progress</p>
+            </div>
+            <a href="/Timesheet/Employee/Entry" class="btn-brand fw-boldest px-6 py-3 shadow-sm">
+                <i class="bi bi-plus-lg me-2"></i> New Entry
+            </a>
+        </section>
+
+        <section class="supervisor-profile-overview" aria-labelledby="profile-overview-title">
+            <div class="supervisor-profile-overview-avatar" id="profile_overview_avatar" aria-hidden="true">E</div>
+            <div class="supervisor-profile-overview-details">
+                <span class="supervisor-home-eyebrow">PROFILE OVERVIEW</span>
+                <h2 id="profile-overview-title">Your profile</h2>
+                <span class="supervisor-profile-overview-name" id="profile_overview_name">Employee</span>
+                <span class="supervisor-profile-overview-email" id="profile_overview_email">Profile details</span>
+            </div>
+            <a class="supervisor-profile-overview-link" href="/Profile">
+                View profile <i class="bi bi-arrow-up-right"></i>
+            </a>
+        </section>
+
+        <section class="supervisor-overview-section" aria-labelledby="timesheet-overview-title">
+            <div class="supervisor-module-section-heading">
+                <h2 id="timesheet-overview-title">Timesheet overview</h2>
+            </div>
+            <div class="supervisor-timesheet-grid employee-timesheet-grid">
+                <div class="aia-glass-card todo-sidebar-card employee-todo-card">
                 <div class="todo-header">
                     <div class="todo-title">
                         <i class="bi bi-list-check text-danger text-opacity-75 fs-3"></i> To Do List
                     </div>
-                    @await Html.PartialAsync("Shared/Buttons/_StandardButton", new { Type = "primary", Title = "New Task", Icon = "plus-lg", Class = "btn-brand-sm", Id = "new_task_btn", data_bs_toggle = "modal", data_bs_target = "#modal_new_task" })
+                    <button id="new_task_btn" type="button" class="btn-standard-primary btn-brand-sm">
+                        <i class="bi bi-plus-lg me-2"></i>New Task
+                    </button>
                 </div>
                 <div class="todo-content">
-                    <img src="/assets/media/illustrations/sigma-1/17.png" class="todo-illustration" />
+                    <img src="/assets/media/illustrations/sigma-1/17.png" class="todo-illustration" alt="" />
                     <span class="fs-6 mb-1">No tasks yet. Add one!</span>
                     <p class="text-muted fs-8 fw-bold">Keep track of your daily priorities.</p>
                 </div>
@@ -197,82 +173,78 @@
                         <div class="progress-bar" id="todo_progress_bar" style="width: 0%; background: #D31145;"></div>
                     </div>
                 </div>
-            </div>
-        </div>
-
-        <!-- RIGHT PANEL -->
-        <div class="col-lg-8 equal-height-col">
-            
-            @await Html.PartialAsync("Layout/_PageHeader", new PageHeaderViewModel {
-                Title = "...",
-                Subtitle = "Monitor your daily tasks and monthly timesheet progress",
-                Id = "page_title_text",
-                Breadcrumbs = new List<BreadcrumbItem> {
-                    new BreadcrumbItem { Title = "Timesheet", Url = "/Timesheet/Employee/Dashboard" },
-                    new BreadcrumbItem { Title = "Dashboard" }
-                },
-                RenderActions = Html.Raw("<a href='/Timesheet/Employee/Entry' class='btn-brand fw-boldest px-6 py-3 shadow-sm'><i class='bi bi-plus-lg me-2'></i> New Entry</a>")
-            })
-
-
-
-            <!-- ALLOCATION HUB -->
-            <div class="aia-glass-card allocation-hub-card">
-                <div class="allocation-header">
-                    <div class="todo-title">
-                        <i class="bi bi-bar-chart-line-fill text-primary fs-3"></i> Project Allocation Hub
-                    </div>
-                    <div class="fs-8 fw-boldest text-muted">
-                        Total <span class="text-brand-red fs-5 ms-2" id="total_hours_display">0 h</span>
-                    </div>
                 </div>
-                <div class="allocation-grid" id="allocation_container">
-                    <div class="empty-allocation-state" id="no_projects_msg">
-                        <div class="empty-icon-box" style="width: 60px; height: 60px; border-radius: 12px; background: #fff; display: flex; align-items: center; justify-content: center; margin-bottom: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.02);">
-                            <i class="bi bi-inbox fs-2x text-muted opacity-50"></i>
+
+                <div class="aia-glass-card allocation-hub-card employee-allocation-card">
+                    <div class="allocation-header">
+                        <div class="todo-title">
+                            <i class="bi bi-bar-chart-line-fill text-primary fs-3"></i> Project Allocation Hub
                         </div>
-                        <span class="fs-6">No project allocation recorded yet.</span>
-                        <p class="fs-8 mt-2 text-muted">Start logging your daily activities to see your contribution overview here.</p>
+                        <div class="fs-8 fw-boldest text-muted">
+                            Total <span class="text-brand-red fs-5 ms-2" id="total_hours_display">0 h</span>
+                        </div>
+                    </div>
+                    <div class="allocation-grid" id="allocation_container">
+                        <div class="empty-allocation-state" id="no_projects_msg">
+                            <div class="empty-icon-box" style="width: 60px; height: 60px; border-radius: 12px; background: #fff; display: flex; align-items: center; justify-content: center; margin-bottom: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.02);">
+                                <i class="bi bi-inbox fs-2x text-muted opacity-50"></i>
+                            </div>
+                            <span class="fs-6">No project allocation recorded yet.</span>
+                            <p class="fs-8 mt-2 text-muted">Start logging your daily activities to see your contribution overview here.</p>
+                        </div>
                     </div>
                 </div>
             </div>
+        </section>
 
-        </div>
-    </div>
-        </div>
+        <section class="supervisor-module-section supervisor-upcoming-section" aria-labelledby="upcoming-modules-title">
+            <div class="supervisor-module-section-heading">
+                <div>
+                    <span class="supervisor-home-eyebrow">MODULE OVERVIEW</span>
+                    <h2 id="upcoming-modules-title">Upcoming modules</h2>
+                </div>
+            </div>
+            <div class="supervisor-module-grid supervisor-module-grid-upcoming">
+                <article class="supervisor-module-card supervisor-module-card-upcoming">
+                    <span class="supervisor-module-icon supervisor-module-icon-performance"><i class="bi bi-graph-up-arrow"></i></span>
+                    <span class="supervisor-module-card-content">
+                        <span class="supervisor-module-card-title">Performance Management</span>
+                        <span class="supervisor-module-card-description">Performance goals, reviews, and progress tracking.</span>
+                        <span class="supervisor-module-status"><i class="bi bi-clock"></i> Coming soon</span>
+                    </span>
+                </article>
+                <article class="supervisor-module-card supervisor-module-card-upcoming">
+                    <span class="supervisor-module-icon supervisor-module-icon-leave"><i class="bi bi-calendar2-check"></i></span>
+                    <span class="supervisor-module-card-content">
+                        <span class="supervisor-module-card-title">Leave Management</span>
+                        <span class="supervisor-module-card-description">Leave requests, balances, and team schedules.</span>
+                        <span class="supervisor-module-status"><i class="bi bi-clock"></i> Coming soon</span>
+                    </span>
+                </article>
+                <article class="supervisor-module-card supervisor-module-card-upcoming">
+                    <span class="supervisor-module-icon supervisor-module-icon-elearning"><i class="bi bi-mortarboard"></i></span>
+                    <span class="supervisor-module-card-content">
+                        <span class="supervisor-module-card-title">eLearning</span>
+                        <span class="supervisor-module-card-description">Learning resources and employee development.</span>
+                        <span class="supervisor-module-status"><i class="bi bi-clock"></i> Coming soon</span>
+                    </span>
+                </article>
+            </div>
+        </section>
     </div>
 </div>
 
 @await Html.PartialAsync("Modules/Timesheet/Employee/_ModalNewTask")
 
 @section Scripts {
+    <script>
+        window.timesheetApiBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize((Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7089").TrimEnd('/')));
+    </script>
     <script src="~/apps/modules/timesheet/js/timesheet-management.js" asp-append-version="true"></script>
+    <script src="~/apps/modules/timesheet/js/dashboard.js" asp-append-version="true"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-             // 1. Fetch data & Render UI
-             if (typeof initDashboard === 'function') initDashboard();
-
-             // 2. Initialize Task Modal
-             if (typeof initTaskModal === 'function') initTaskModal();
-
-             // 3. Personalized Greeting (Good ..., [Name])
-             const userInfoRaw = localStorage.getItem('aia_user_info');
-             if (userInfoRaw) {
-                 const u = JSON.parse(userInfoRaw);
-                 
-                 // Support common JWT claim names for the user's full name
-                 const rawName = u.fullname || u.fullName || u.name || u.unique_name || u["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"] || u.email || "Intern";
-                 const name = rawName.split(' ')[0];
-                 
-                 const hour = new Date().getHours();
-                 let greet = "Good Morning";
-                 if (hour >= 12 && hour < 16) greet = "Good Afternoon";
-                 else if (hour >= 16 && hour < 20) greet = "Good Evening";
-                 else if (hour >= 20 || hour < 5) greet = "Good Night";
-                 
-                 const titleEl = document.getElementById('page_title_text');
-                 if (titleEl) titleEl.innerText = `${greet}, ${name}`;
-             }
+            if (typeof initTaskModal === 'function') initTaskModal();
         });
     </script>
 }

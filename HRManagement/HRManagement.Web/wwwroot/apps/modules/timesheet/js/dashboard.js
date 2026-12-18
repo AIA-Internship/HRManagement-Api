@@ -6,30 +6,69 @@
 let allocationChart = null;
 const AIA_COLORS = ['#C0214B', '#F1B25C', '#519C42', '#86A3E8', '#181C32', '#009EF7', '#50CD89'];
 
-const englishMonths = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
+const supervisorEnglishMonths = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
 
 async function initSupervisorDashboard() {
-    try {
-        const data = await fetchAPI('timesheet/supervisor/dashboard');
-        if (!data) return;
-
-        renderBanner(data);
-        renderTopPendingApprovals(data.pendingApprovals);
-        renderPivotTable(data.internHoursBreakdown);
-        renderAllocationDonut(data.projectAllocations);
-        setupDropdownFilter(data.internHoursBreakdown);
-
-    } catch (err) {
-        console.error("Dashboard Init Error:", err);
+    renderProfileOverview();
+    const data = await fetchSupervisorAPI('timesheet/supervisor/dashboard');
+    if (!data) {
+        return;
     }
+
+    renderBanner(data);
+    renderTopPendingApprovals(data.pendingApprovals);
+    renderPivotTable(data.internHoursBreakdown);
+    renderAllocationDonut(data.projectAllocations);
+    setupDropdownFilter(data.internHoursBreakdown);
 }
 
 function renderBanner(data) {
     const welcomeEl = document.getElementById('welcome_text');
     const activeLabel = document.getElementById('active_intern_count_label');
-    
-    if (welcomeEl && data.supervisorName) welcomeEl.innerText = `Good Morning, ${data.supervisorName}`;
+
+    if (welcomeEl && data.supervisorName) {
+        const hour = new Date().getHours();
+        const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
+        const firstName = String(data.supervisorName).trim().split(/\s+/)[0];
+        welcomeEl.textContent = `${greeting}, ${firstName}`;
+    }
     if (activeLabel) activeLabel.innerText = `${data.totalActiveInterns || 0} active members`;
+}
+
+function renderProfileOverview(fallbackRole = 'Supervisor') {
+    const nameElement = document.getElementById('profile_overview_name');
+    const emailElement = document.getElementById('profile_overview_email');
+    const avatarElement = document.getElementById('profile_overview_avatar');
+    if (!nameElement || !emailElement || !avatarElement) return;
+
+    const user = window.aiaAuth?.getUserInfo() || {};
+    const name = user.fullName
+        || user.fullname
+        || user.name
+        || user.unique_name
+        || user['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name']
+        || fallbackRole;
+    const email = user.email
+        || user['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress']
+        || user['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/email']
+        || 'Profile details';
+
+    nameElement.textContent = String(name);
+    emailElement.textContent = email;
+    avatarElement.textContent = String(name).trim().charAt(0).toUpperCase() || fallbackRole.charAt(0);
+}
+
+function renderDashboardError(message) {
+    const errorMessage = message || 'Unable to load timesheet overview. Please refresh the page or try again later.';
+    const pending = document.getElementById('top_pending_container');
+    const header = document.getElementById('breakdown_header_row');
+    const body = document.getElementById('breakdown_body');
+    const legend = document.getElementById('donut_legends');
+
+    if (pending) pending.innerHTML = `<tr><td colspan="2" class="text-center py-8 text-danger">${errorMessage}</td></tr>`;
+    if (header) header.innerHTML = '<th>INTERN HOURS</th>';
+    if (body) body.innerHTML = `<tr><td class="text-center py-8 text-danger">${errorMessage}</td></tr>`;
+    if (legend) legend.innerHTML = `<div class="text-danger text-center py-8">${errorMessage}</div>`;
 }
 
 
@@ -37,11 +76,12 @@ function renderTopPendingApprovals(pendingApprovals) {
     const container = document.getElementById('top_pending_container');
     const badge = document.getElementById('pending_count_badge');
     if (!container) return;
+    container.innerHTML = '';
 
-    const total = pendingApprovals ? pendingApprovals.length : 0;
+    const total = Array.isArray(pendingApprovals) ? pendingApprovals.length : 0;
     if (badge) badge.textContent = total;
 
-    if (!pendingApprovals || pendingApprovals.length === 0) {
+    if (!Array.isArray(pendingApprovals) || pendingApprovals.length === 0) {
         container.innerHTML = `
             <tr><td colspan="2" class="text-center py-8" style="color: #C4CAD4; font-size: 0.85rem; font-weight: 600;">
                 All caught up! No pending approvals.
@@ -56,7 +96,7 @@ function renderTopPendingApprovals(pendingApprovals) {
         const reviewUrl = item.submissionId > 0
             ? `/Timesheet/Supervisor/Review?id=${item.submissionId}`
             : `/Timesheet/Supervisor/Review?employeeId=${item.employeeId}&month=${item.month}&year=${item.year}`;
-        
+
         return `
             <tr style="cursor: pointer;" onclick="window.location.href='${reviewUrl}'" class="table-row-hover">
                 <td class="ps-8 fw-bold text-dark fs-7 py-4">${item.employeeName}</td>
@@ -69,13 +109,12 @@ function renderTopPendingApprovals(pendingApprovals) {
 }
 
 
-
 function renderPivotTable(breakdown) {
     const headerRow = document.getElementById('breakdown_header_row');
     const tbody = document.getElementById('breakdown_body');
     if (!headerRow || !tbody) return;
 
-    if (!breakdown || breakdown.length === 0) {
+    if (!Array.isArray(breakdown) || breakdown.length === 0) {
         headerRow.innerHTML = `<th>ONGOING PROJECTS</th><th>STATUS</th>`;
         tbody.innerHTML = '<tr><td colspan="2" class="text-center py-10 opacity-25">No activity found</td></tr>';
         return;
@@ -188,30 +227,43 @@ function setupDropdownFilter(breakdown) {
     const dropdown = document.getElementById('intern_filter_dropdown');
     if(!dropdown) return;
     dropdown.innerHTML = '<option value="">All Intern</option>';
-    breakdown.forEach(i => {
+    (Array.isArray(breakdown) ? breakdown : []).forEach(i => {
         dropdown.innerHTML += `<option value="${i.employeeId}">${i.employeeName}</option>`;
     });
 
     dropdown.addEventListener('change', async (e) => {
         const empId = e.target.value;
         const url = empId ? `timesheet/supervisor/dashboard?FilterEmployeeId=${empId}` : 'timesheet/supervisor/dashboard';
-        const newData = await fetchAPI(url);
+        const newData = await fetchSupervisorAPI(url);
         if (newData) renderPivotTable(newData.internHoursBreakdown);
     });
 }
 
-async function fetchAPI(endpoint) {
-    const token = localStorage.getItem('aia_jwt_token');
-    const response = await fetch(`https://localhost:7089/api/${endpoint}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-    });
-    if (response.status === 401) { 
-        console.error('401 Unauthorized in dashboard');
-        // window.location.href = '/Account/Login'; 
-        return null; 
+async function fetchSupervisorAPI(endpoint) {
+    try {
+        const session = window.aiaAuth?.get();
+        if (!session?.token) {
+            throw new Error('Your session has expired. Please sign in again.');
+        }
+
+        const baseUrl = (window.timesheetApiBaseUrl || 'https://localhost:7089').replace(/\/+$/, '');
+        const response = await fetch(`${baseUrl}/api/${endpoint}`, {
+            cache: 'no-store',
+            headers: { 'Authorization': `Bearer ${session.token}` }
+        });
+        const json = await response.json();
+
+        if (!response.ok || json.isError || json.IsError) {
+            const message = json.statusMessage || json.StatusMessage || json.message || json.Message;
+            throw new Error(message || `Request failed (${response.status}).`);
+        }
+
+        return json.content || json.Content || json.data || json;
+    } catch (error) {
+        console.error('Supervisor dashboard request failed:', error);
+        renderDashboardError(error.message || 'Unable to connect to the server.');
+        return null;
     }
-    const json = await response.json();
-    return json.content || json.Content || json.data || json;
 }
 
 function renderLiveActivity(activities) {
@@ -246,5 +298,10 @@ function renderLiveActivity(activities) {
 
 
 document.addEventListener('DOMContentLoaded', () => {
-    initSupervisorDashboard();
+    const path = window.location.pathname.toLowerCase();
+    if (path.includes('/supervisor/dashboard')) {
+        initSupervisorDashboard();
+    } else if (path.includes('/employee/dashboard')) {
+        renderProfileOverview('Employee');
+    }
 });

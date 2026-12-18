@@ -114,6 +114,66 @@ public class TimesheetSubmissionsController : ValidateController<TimesheetSubmis
         });
     }
 
+    // Returns pending timesheet approval notifications for the header bell dropdown
+    [HttpGet("supervisor/notifications")]
+    [Authorize(Roles = "Supervisor")]
+    [ProducesResponseType(typeof(ApiResponse<SupervisorTimesheetNotificationsDto>), 200)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(500)]
+    public async Task<ActionResult<ApiResponse<SupervisorTimesheetNotificationsDto>>> GetSupervisorNotifications()
+    {
+        var methodName = nameof(GetSupervisorNotifications);
+        _logger.LogInformation("Start {Service}.", methodName);
+
+        var query = new GetSupervisorNotificationsQuery();
+        return await this.ValidateAndExecute<ApiResponse<SupervisorTimesheetNotificationsDto>>(query, async (q) =>
+        {
+            var result = await _mediator.Send((GetSupervisorNotificationsQuery)q);
+            _logger.LogInformation("End {Service}.", methodName);
+            return Result.Success(result);
+        });
+    }
+
+    // Marks a single timesheet notification as read in the database
+    [HttpPost("supervisor/notifications/{id:int}/read")]
+    [Authorize(Roles = "Supervisor")]
+    [ProducesResponseType(typeof(ApiResponse<string>), 200)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(500)]
+    public async Task<ActionResult<ApiResponse<string>>> MarkNotificationRead(int id)
+    {
+        var methodName = nameof(MarkNotificationRead);
+        _logger.LogInformation("Start {Service}.", methodName);
+
+        var command = new MarkTimesheetNotificationReadCommand(id);
+        return await this.ValidateAndExecute<ApiResponse<string>>(command, async (c) =>
+        {
+            var result = await _mediator.Send((MarkTimesheetNotificationReadCommand)c);
+            _logger.LogInformation("End {Service}.", methodName);
+            return Result.Success(result);
+        });
+    }
+
+    // Marks all unread timesheet notifications for the logged-in supervisor as read
+    [HttpPost("supervisor/notifications/read-all")]
+    [Authorize(Roles = "Supervisor")]
+    [ProducesResponseType(typeof(ApiResponse<string>), 200)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(500)]
+    public async Task<ActionResult<ApiResponse<string>>> MarkAllNotificationsRead()
+    {
+        var methodName = nameof(MarkAllNotificationsRead);
+        _logger.LogInformation("Start {Service}.", methodName);
+
+        var command = new MarkAllTimesheetNotificationsReadCommand();
+        return await this.ValidateAndExecute<ApiResponse<string>>(command, async (c) =>
+        {
+            var result = await _mediator.Send((MarkAllTimesheetNotificationsReadCommand)c);
+            _logger.LogInformation("End {Service}.", methodName);
+            return Result.Success(result);
+        });
+    }
+
     // Get specific employee submission data with calendar breakdown for review
     [HttpGet("supervisor/review/{submissionId:int}")]
     [Authorize(Roles = "Supervisor")]

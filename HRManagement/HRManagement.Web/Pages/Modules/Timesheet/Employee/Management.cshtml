@@ -1,5 +1,6 @@
 @page "/Timesheet/Employee/Management"
 @model HRManagement.Web.Pages.Modules.Timesheet.ManagementModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     ViewData["Title"] = "Timesheet Logbook";
 }
@@ -116,11 +117,6 @@
                                     </tr>
                                 </thead>
                                 <tbody id="view_daily_tbody">
-                                    <tr class="align-middle">
-                                        <td colspan="6" class="text-center p-20">
-                                            <div class="spinner-border text-danger" role="status"></div>
-                                        </td>
-                                    </tr>
                                 </tbody>
                             </table>
                         </div>
@@ -197,5 +193,8 @@
 
 
 @section Scripts {
+    <script>
+        window.timesheetApiBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize((Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7089").TrimEnd('/')));
+    </script>
     <script src="~/apps/modules/timesheet/js/timesheet-management.js" asp-append-version="true"></script>
 }

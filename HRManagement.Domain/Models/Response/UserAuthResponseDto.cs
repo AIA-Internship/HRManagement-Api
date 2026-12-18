@@ -1,4 +1,4 @@
-namespace HRManagement.Domain.Models.Response;
+﻿namespace HRManagement.Domain.Models.Response;
 
 public record UserAuthResponseDto
 (
@@ -6,5 +6,4 @@ public record UserAuthResponseDto
     string EmployeeEmail,
     string PasswordHash,
     string RoleName,
-    List<string> Permission);
-
+    List<string> Permissions);

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using HRManagement.Application.Commands.Timesheet;
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Application.Queries.Timesheet;
 using HRManagement.Domain.Models.Payload.TimesheetDtos.Commands.Dto;
 using HRManagement.Domain.Models.Payload.TimesheetDtos.Queries.Dto;
@@ -19,14 +20,17 @@ public class TimesheetEntriesController : ValidateController<TimesheetEntriesCon
 {
     private readonly ILogger<TimesheetEntriesController> _logger;
     private readonly IMediator _mediator;
+    private readonly ITimesheetExcelExporter _excelExporter;
 
     public TimesheetEntriesController(
         IMediator mediator,
         ILogger<TimesheetEntriesController> logger,
+        ITimesheetExcelExporter excelExporter,
         IEnumerable<IValidator> validators) : base(validators, logger)
     {
         _mediator = mediator;
         _logger = logger;
+        _excelExporter = excelExporter;
     }
 
     // Get timesheet view for a specific day
@@ -117,6 +121,45 @@ public class TimesheetEntriesController : ValidateController<TimesheetEntriesCon
             _logger.LogInformation("End {Service}.", methodName);
             return Result.Success(result);
         });
+    }
+
+    // Export monthly timesheet report as an official AIA Excel file
+    [HttpGet("report/export")]
+    [ProducesResponseType(typeof(FileContentResult), 200)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(404)]
+    [ProducesResponseType(500)]
+    public async Task<IActionResult> ExportReportTimesheet(
+        [FromQuery] int year,
+        [FromQuery] int month,
+        [FromQuery] int? targetEmployeeId)
+    {
+        var methodName = nameof(ExportReportTimesheet);
+        _logger.LogInformation("Start {Service}.", methodName);
+
+        if (year is < 1900 or > 2100 || month is < 1 or > 12)
+        {
+            return BadRequest(ApiResponse<object>.Fail("Invalid year or month.", StatusCodes.Status400BadRequest));
+        }
+
+        var result = await _mediator.Send(new GetReportTimesheetQuery(year, month, targetEmployeeId));
+        if (result.IsError || result.Content is null)
+        {
+            var message = result.StatusMessage ?? "Could not load timesheet data.";
+            if (message.Contains("not found", StringComparison.OrdinalIgnoreCase))
+            {
+                return NotFound(result);
+            }
+
+            return BadRequest(result);
+        }
+
+        var bytes = _excelExporter.GenerateExcel(result.Content);
+        var fileName = _excelExporter.BuildFileName(result.Content);
+
+        _logger.LogInformation("End {Service}.", methodName);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
     }
 
     // Save or update all timesheet entries for a single day

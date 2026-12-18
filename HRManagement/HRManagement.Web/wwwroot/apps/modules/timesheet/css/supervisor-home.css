@@ -1,0 +1,492 @@
+.supervisor-home {
+    max-width: 1540px;
+    padding: 28px 32px 48px;
+    color: #181C32;
+}
+
+.supervisor-bento-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 20px;
+}
+
+.supervisor-home-breadcrumb {
+    margin-bottom: 20px;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.supervisor-home-breadcrumb .breadcrumb-item {
+    color: #D31145;
+}
+
+.supervisor-home-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 38px 44px;
+    grid-column: span 8;
+    min-height: 190px;
+    margin-bottom: 0;
+    background: linear-gradient(115deg, #fff 0%, #fff 62%, #fff5f7 100%);
+    border: 1px solid #F0F2F5;
+    border-bottom: 4px solid #D31145;
+    border-radius: 18px;
+    box-shadow: 0 8px 26px rgba(24, 28, 50, 0.04);
+}
+
+.supervisor-home-eyebrow {
+    display: block;
+    margin-bottom: 9px;
+    color: #A1A5B7;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 1.4px;
+}
+
+.supervisor-home-hero h1 {
+    margin: 0;
+    color: #181C32;
+    font-size: clamp(1.7rem, 3vw, 2.45rem);
+    font-weight: 850;
+    letter-spacing: -0.7px;
+}
+
+.supervisor-home-hero p {
+    margin: 12px 0 0;
+    color: #7E8299;
+    font-size: 1rem;
+}
+
+.supervisor-home-hero > .btn-brand {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.employee-home .supervisor-home-hero {
+    grid-column: span 8;
+}
+
+.employee-home .supervisor-profile-overview {
+    grid-column: span 4;
+}
+
+.employee-timesheet-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+
+.employee-timesheet-grid > .employee-todo-card {
+    grid-column: span 4;
+    height: 532px;
+    min-height: 0;
+    align-self: start;
+    margin-bottom: 0;
+}
+
+.employee-timesheet-grid > .employee-allocation-card {
+    grid-column: span 8;
+    min-height: 340px;
+    margin-bottom: 0;
+}
+
+.supervisor-profile-overview {
+    display: flex;
+    grid-column: span 4;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 14px;
+    padding: 24px;
+    margin-bottom: 0;
+    background: #fff;
+    border: 1px solid #EAECF0;
+    border-radius: 16px;
+    box-shadow: 0 5px 18px rgba(24, 28, 50, 0.035);
+}
+
+.supervisor-profile-overview-avatar {
+    display: grid;
+    width: 58px;
+    height: 58px;
+    flex: 0 0 58px;
+    place-items: center;
+    color: #A10F37;
+    background: #FCE8EE;
+    border-radius: 50%;
+    font-size: 1.35rem;
+    font-weight: 850;
+}
+
+.supervisor-profile-overview-details {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 calc(100% - 72px);
+    flex-direction: column;
+}
+
+.supervisor-profile-overview-details .supervisor-home-eyebrow {
+    margin-bottom: 3px;
+}
+
+.supervisor-profile-overview-details h2 {
+    margin: 0 0 5px;
+    color: #181C32;
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+
+.supervisor-profile-overview-name {
+    color: #3F4254;
+    font-size: 0.92rem;
+    font-weight: 750;
+}
+
+.supervisor-profile-overview-email {
+    overflow: hidden;
+    color: #7E8299;
+    font-size: 0.82rem;
+    text-overflow: ellipsis;
+}
+
+.supervisor-profile-overview-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+    margin-left: 72px;
+    color: #C51B48;
+    font-size: 0.84rem;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.supervisor-profile-overview-link:hover {
+    color: #A10F37;
+}
+
+.supervisor-module-section {
+    margin-top: 0;
+}
+
+.supervisor-module-section-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+}
+
+.supervisor-module-section-heading .supervisor-home-eyebrow {
+    margin-bottom: 5px;
+}
+
+.supervisor-module-section-heading h2 {
+    margin: 0;
+    color: #181C32;
+    font-size: 1.3rem;
+    font-weight: 800;
+}
+
+.supervisor-module-count {
+    padding: 7px 12px;
+    color: #A10F37;
+    background: #FCE8EE;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.supervisor-module-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.supervisor-module-grid-upcoming {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.supervisor-overview-section,
+.supervisor-upcoming-section {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.supervisor-timesheet-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.supervisor-timesheet-grid > .dashboard-clean-card {
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.supervisor-timesheet-grid > .supervisor-approval-card {
+    grid-column: span 5;
+    grid-row: 1;
+}
+
+.supervisor-timesheet-grid > .supervisor-breakdown-card {
+    grid-column: 1 / -1;
+    grid-row: 2;
+}
+
+.supervisor-timesheet-grid > .supervisor-allocation-card {
+    grid-column: span 7;
+    grid-row: 1;
+}
+
+.supervisor-timesheet-grid > .dashboard-clean-card:nth-child(3) .card-body {
+    padding: 20px !important;
+}
+
+.supervisor-timesheet-grid > .dashboard-clean-card:nth-child(3) .position-relative {
+    width: 190px !important;
+    height: 190px !important;
+}
+
+.supervisor-overview-section .supervisor-module-section-heading {
+    margin: 4px 0 0;
+}
+
+.supervisor-upcoming-section .supervisor-module-section-heading {
+    margin-bottom: 0;
+}
+
+.supervisor-upcoming-section .supervisor-module-grid-upcoming {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.supervisor-module-card {
+    display: flex;
+    min-width: 0;
+    gap: 18px;
+    padding: 24px;
+    color: inherit;
+    background: #fff;
+    border: 1px solid #EAECF0;
+    border-radius: 16px;
+    box-shadow: 0 5px 18px rgba(24, 28, 50, 0.035);
+}
+
+.supervisor-module-card-active {
+    text-decoration: none;
+    transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.supervisor-module-card-active:hover,
+.supervisor-module-card-active:focus-visible {
+    color: inherit;
+    border-color: #F0B4C4;
+    box-shadow: 0 12px 28px rgba(24, 28, 50, 0.09);
+    transform: translateY(-3px);
+}
+
+.supervisor-module-icon {
+    display: grid;
+    width: 52px;
+    height: 52px;
+    flex: 0 0 52px;
+    place-items: center;
+    border-radius: 14px;
+    font-size: 1.45rem;
+}
+
+.supervisor-module-icon-timesheet {
+    color: #C51B48;
+    background: #FCE8EE;
+}
+
+.supervisor-module-icon-profile {
+    color: #2867B2;
+    background: #EAF3FF;
+}
+
+.supervisor-module-icon-performance {
+    color: #7047B8;
+    background: #F1ECFA;
+}
+
+.supervisor-module-icon-leave {
+    color: #16835D;
+    background: #E7F6EF;
+}
+
+.supervisor-module-icon-elearning {
+    color: #B27615;
+    background: #FFF4DC;
+}
+
+.supervisor-module-card-content {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.supervisor-module-card-title {
+    color: #181C32;
+    font-size: 1.02rem;
+    font-weight: 800;
+    line-height: 1.4;
+}
+
+.supervisor-module-card-description {
+    margin-top: 8px;
+    color: #7E8299;
+    font-size: 0.87rem;
+    line-height: 1.55;
+}
+
+.supervisor-module-card-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 18px;
+    color: #C51B48;
+    font-size: 0.84rem;
+    font-weight: 800;
+}
+
+.supervisor-module-card-upcoming {
+    background: #FAFBFC;
+    border-style: dashed;
+    box-shadow: none;
+}
+
+.supervisor-module-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 16px;
+    padding: 5px 9px;
+    color: #777D90;
+    background: #F0F2F5;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 750;
+}
+
+@media (max-width: 991.98px) {
+    .supervisor-module-grid-upcoming {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .supervisor-home-hero {
+        grid-column: span 7;
+    }
+
+    .supervisor-profile-overview {
+        grid-column: span 5;
+    }
+
+    .employee-home .supervisor-home-hero {
+        grid-column: span 7;
+    }
+
+    .employee-home .supervisor-profile-overview {
+        grid-column: span 5;
+    }
+
+    .employee-timesheet-grid > .employee-todo-card {
+        grid-column: span 5;
+    }
+
+    .employee-timesheet-grid > .employee-allocation-card {
+        grid-column: span 7;
+    }
+
+    .supervisor-timesheet-grid > .supervisor-approval-card,
+    .supervisor-timesheet-grid > .supervisor-allocation-card {
+        grid-column: span 6;
+        grid-row: 1;
+    }
+
+    .supervisor-timesheet-grid > .supervisor-breakdown-card {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .supervisor-home {
+        padding: 20px 16px 36px;
+    }
+
+    .supervisor-home-hero {
+        grid-column: 1 / -1;
+        padding: 28px 24px;
+    }
+
+    .employee-home .supervisor-home-hero,
+    .employee-home .supervisor-profile-overview {
+        grid-column: 1 / -1;
+    }
+
+    .supervisor-profile-overview {
+        grid-column: 1 / -1;
+        align-items: center;
+        flex-wrap: nowrap;
+    }
+
+    .supervisor-profile-overview-details {
+        flex: 1;
+    }
+
+    .supervisor-profile-overview-link {
+        margin-left: 0;
+    }
+
+    .supervisor-timesheet-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .supervisor-timesheet-grid > .supervisor-approval-card,
+    .supervisor-timesheet-grid > .supervisor-breakdown-card,
+    .supervisor-timesheet-grid > .supervisor-allocation-card {
+        grid-column: 1;
+        grid-row: auto;
+    }
+
+    .employee-timesheet-grid > .employee-todo-card,
+    .employee-timesheet-grid > .employee-allocation-card {
+        grid-column: 1 / -1;
+    }
+
+    .supervisor-module-grid,
+    .supervisor-module-grid-upcoming,
+    .supervisor-upcoming-section .supervisor-module-grid-upcoming {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 479.98px) {
+    .supervisor-home-hero {
+        align-items: flex-start;
+        padding: 24px 20px;
+    }
+
+    .supervisor-module-card {
+        gap: 14px;
+        padding: 20px;
+    }
+
+    .supervisor-profile-overview {
+        align-items: flex-start;
+        flex-wrap: wrap;
+        padding: 18px;
+    }
+
+    .supervisor-profile-overview-link {
+        margin-left: 72px;
+    }
+
+    .employee-home .supervisor-home-hero {
+        flex-wrap: wrap;
+    }
+}

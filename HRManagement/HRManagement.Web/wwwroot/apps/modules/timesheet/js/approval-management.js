@@ -140,7 +140,7 @@ async function loadApprovalData() {
                 <td class="text-end">
                     <button type="button" class="btn btn-sm btn-icon btn-light" 
                             ${isApproved ? '' : 'disabled style="opacity: 0.4; cursor: not-allowed;"'} 
-                            onclick="event.stopPropagation(); window.alert('Export feature coming soon!');">
+                            onclick="event.stopPropagation(); exportTimesheet(${h.year}, ${h.month}, ${h.employeeId});">
                         <i class="bi bi-download fs-4" style="color: ${isApproved ? '#181C32' : '#A1A5B7'}"></i>
                     </button>
                 </td>

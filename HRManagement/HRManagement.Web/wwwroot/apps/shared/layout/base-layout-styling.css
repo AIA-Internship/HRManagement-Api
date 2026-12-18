@@ -1,9 +1,65 @@
 /* AIA GLOBAL LAYOUT COMPONENTS */
 
-/* ── Fix: Prevent Metronic from stretching #kt_app_main to full viewport height ── */
-/* flex-row-fluid sets flex: 1 auto which causes a large blank gap below footer.    */
+/* Keep #kt_app_main full-height so the footer stays pinned consistently at the bottom. */
+#kt_app_root,
+#kt_app_page {
+    min-height: 100vh;
+}
+
+#kt_app_wrapper {
+    min-height: calc(100vh - var(--bs-app-header-height, 70px));
+}
+
 #kt_app_main {
-    flex: 0 0 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 0 auto !important;
+    min-height: calc(100vh - var(--bs-app-header-height, 70px));
+}
+
+.app-main-content {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.aia-app-footer {
+    margin-top: auto !important;
+    background-color: #FFFFFF;
+    border-top: 1px solid #EEF1F6;
+    min-height: 56px;
+    width: 100%;
+    flex-shrink: 0;
+}
+
+.aia-footer-year {
+    color: #7E8299;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.aia-footer-name {
+    color: #181C32;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.aia-footer-meta {
+    color: #A1A5B7;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.aia-footer-dot {
+    color: #D31145;
+    font-weight: 700;
+}
+
+/* Keep footer visible right above fixed sticky save bar on Daily Entry page */
+body:has(.save-footer-sticky) #kt_app_footer {
+    margin-bottom: 78px;
 }
 
 .card-aia {

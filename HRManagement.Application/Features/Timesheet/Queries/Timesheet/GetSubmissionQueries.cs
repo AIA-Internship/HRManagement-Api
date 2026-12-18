@@ -1,8 +1,10 @@
 using HRManagement.Domain.Interfaces;
 using HRManagement.Application.Interfaces;
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Models.Payload.TimesheetDtos.Queries.Dto;
 using HRManagement.Domain.Models.Response.Shared;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 
 namespace HRManagement.Application.Queries.Timesheet;
 
@@ -19,6 +21,8 @@ public class GetSubmissionStatusQuery(int year, int month)
 
     public class Handler(
         ITimesheetSubmissionRepository submissionRepository,
+        ITimesheetEntryRepository entryRepository,
+        IApplicationDbContext appDbContext,
         ICurrentUserService currentUserService)
         : IRequestHandler<GetSubmissionStatusQuery, ApiResponse<SubmissionStatusDto>>
     {
@@ -26,9 +30,26 @@ public class GetSubmissionStatusQuery(int year, int month)
             GetSubmissionStatusQuery request,
             CancellationToken cancellationToken)
         {
-            var employeeId = currentUserService.UserId;
+            var employeeId = currentUserService.EmployeeId;
             var submission = await submissionRepository.GetSubmissionAsync(employeeId, request.Year, request.Month);
- 
+            var status = submission?.Status ?? -1;
+            if (submission is not null)
+            {
+                var entries = await entryRepository.GetEntriesByMonthAsync(employeeId, request.Year, request.Month);
+                var holidays = await appDbContext.TimesheetHolidays
+                    .AsNoTracking()
+                    .Where(h => h.HolidayDate.Year == request.Year && !h.IsDeleted)
+                    .ToListAsync(cancellationToken);
+                var comments = await submissionRepository.GetCommentsBySubmissionAsync(submission.Id);
+                status = TimesheetMonthlyApproval.GetEffectiveStatus(
+                    submission.Status,
+                    request.Year,
+                    request.Month,
+                    entries,
+                    holidays,
+                    comments);
+            }
+
             var result = submission == null
                 ? new SubmissionStatusDto { Year = request.Year, Month = request.Month, Status = "Not Submitted" }
                 : new SubmissionStatusDto
@@ -36,7 +57,7 @@ public class GetSubmissionStatusQuery(int year, int month)
                     SubmissionId = submission.Id,
                     Year = submission.Year,
                     Month = submission.Month,
-                    Status = MapStatus(submission.Status),
+                    Status = MapStatus(status),
                     SubmittedDate = submission.SubmittedDate.ToString("yyyy-MM-dd HH:mm"),
                     ReviewedDate = submission.ReviewedDate?.ToString("yyyy-MM-dd HH:mm"),
                     RevisionNote = submission.RevisionNote
@@ -64,6 +85,7 @@ public class GetSubmissionHistoryQuery : IRequest<ApiResponse<List<SubmissionHis
 {
     public class Handler(
         ITimesheetSubmissionRepository submissionRepository,
+        IApplicationDbContext appDbContext,
         ICurrentUserService currentUserService)
         : IRequestHandler<GetSubmissionHistoryQuery, ApiResponse<List<SubmissionHistoryItemDto>>>
     {
@@ -71,8 +93,22 @@ public class GetSubmissionHistoryQuery : IRequest<ApiResponse<List<SubmissionHis
             GetSubmissionHistoryQuery request,
             CancellationToken cancellationToken)
         {
-            var employeeId = currentUserService.UserId;
+            var employeeId = currentUserService.EmployeeId;
             var submissions = await submissionRepository.GetSubmissionsByEmployeeAsync(employeeId);
+            var submissionIds = submissions.Select(s => s.Id).ToList();
+            var years = submissions.Select(s => s.Year).Distinct().ToList();
+            var entries = await appDbContext.TimesheetEntries
+                .AsNoTracking()
+                .Where(e => e.EmployeeId == employeeId && years.Contains(e.EntryDate.Year) && !e.IsDeleted)
+                .ToListAsync(cancellationToken);
+            var holidays = await appDbContext.TimesheetHolidays
+                .AsNoTracking()
+                .Where(h => years.Contains(h.HolidayDate.Year) && !h.IsDeleted)
+                .ToListAsync(cancellationToken);
+            var comments = await appDbContext.TimesheetDayComments
+                .AsNoTracking()
+                .Where(c => submissionIds.Contains(c.SubmissionId) && !c.IsDeleted)
+                .ToListAsync(cancellationToken);
 
             var result = submissions.Select(s => new SubmissionHistoryItemDto
             {
@@ -80,7 +116,13 @@ public class GetSubmissionHistoryQuery : IRequest<ApiResponse<List<SubmissionHis
                 Year = s.Year,
                 Month = s.Month,
                 SubmittedDate = s.SubmittedDate.ToString("yyyy-MM-dd HH:mm"),
-                Status = MapStatus(s.Status),
+                Status = MapStatus(TimesheetMonthlyApproval.GetEffectiveStatus(
+                    s.Status,
+                    s.Year,
+                    s.Month,
+                    entries.Where(e => e.EntryDate.Year == s.Year && e.EntryDate.Month == s.Month),
+                    holidays.Where(h => h.HolidayDate.Year == s.Year),
+                    comments.Where(c => c.SubmissionId == s.Id))),
                 RevisionNote = s.RevisionNote
             }).ToList();
 
@@ -96,7 +138,5 @@ public class GetSubmissionHistoryQuery : IRequest<ApiResponse<List<SubmissionHis
         };
     }
 }
-
-
 
 

@@ -14,13 +14,13 @@ public class RolePermissionConfiguration : IEntityTypeConfiguration<RolePermissi
 
         // Relasi Many-to-Many ke Role
         builder.HasOne(rp => rp.Role)
-               .WithMany(r => r.RolePermission)
+               .WithMany(r => r.RolePermissions)
                .HasForeignKey(rp => rp.RoleId)
                .OnDelete(DeleteBehavior.Cascade);
 
         // Relasi Many-to-Many ke Permission
         builder.HasOne(rp => rp.Permission)
-               .WithMany(p => p.RolePermission)
+               .WithMany(p => p.RolePermissions)
                .HasForeignKey(rp => rp.PermissionId)
                .OnDelete(DeleteBehavior.Cascade);
 
@@ -30,4 +30,3 @@ public class RolePermissionConfiguration : IEntityTypeConfiguration<RolePermissi
                 .OnDelete(DeleteBehavior.Restrict);
     }
 }
-

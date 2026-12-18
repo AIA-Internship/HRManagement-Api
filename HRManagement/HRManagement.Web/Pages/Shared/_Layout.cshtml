@@ -31,13 +31,15 @@ Website: http://www.keenthemes.com
 	<link href="/apps/shared/notifications/global-toast-notifications.css" rel="stylesheet" type="text/css" asp-append-version="true" />
 	<link href="/apps/shared/forms/common-input-dropdowns.css" rel="stylesheet" type="text/css" asp-append-version="true" />
 	<link href="/apps/shared/forms/aia-datepicker.css" rel="stylesheet" type="text/css" asp-append-version="true" />
-
 	<link href="/apps/shared/layout/base-layout-styling.css" rel="stylesheet" type="text/css" asp-append-version="true" />
 	<link href="/apps/shared/layout/centralized-page-header.css" rel="stylesheet" type="text/css" asp-append-version="true" />
 	<link href="/apps/shared/modals/confirmation-action-modals.css" rel="stylesheet" type="text/css" asp-append-version="true" />
 	<link href="/apps/shared/footers/standard-corporate-footers.css" rel="stylesheet" type="text/css" asp-append-version="true" />
 
 	@await RenderSectionAsync("Styles", required: false)
+
+	<!-- Auth helper (early so partials can use window.aiaAuth) -->
+	<script src="/apps/shared/core/auth.js" asp-append-version="true"></script>
 </head>
 <!--end::Head-->
 <!--begin::Body-->
@@ -53,16 +55,23 @@ Website: http://www.keenthemes.com
 				@await Html.PartialAsync("Layout/_PartialSideBar")
 				
 				<div class="app-main flex-column flex-row-fluid" id="kt_app_main">
-					@RenderBody()
-					
-					<div id="kt_app_footer" class="app-footer">
-						<div class="app-container container-fluid d-flex flex-column flex-md-row flex-center flex-md-stack py-3">
-							<div class="text-gray-900 order-2 order-md-1">
-								<span class="text-muted fw-semibold me-1">2026&copy;</span>
-								<a href="#" class="text-gray-800 text-hover-primary text-uppercase">AIA HR Management</a>
+					<div class="app-main-content flex-grow-1 d-flex flex-column">
+						@RenderBody()
+					</div>
+
+					<footer id="kt_app_footer" class="app-footer aia-app-footer mt-auto">
+						<div class="app-container container-fluid d-flex flex-column flex-md-row align-items-center justify-content-between gap-2 py-4">
+							<div class="aia-footer-brand d-flex align-items-center gap-2">
+								<span class="aia-footer-year">2026&copy;</span>
+								<span class="aia-footer-name">AIA HR Management</span>
+							</div>
+							<div class="aia-footer-meta d-none d-md-flex align-items-center gap-2">
+								<span>AIA Indonesia</span>
+								<span class="aia-footer-dot" aria-hidden="true">&bull;</span>
+								<span>Internal HR &amp; Timesheet Portal</span>
 							</div>
 						</div>
-					</div>
+					</footer>
 				</div>
 			</div>
 		</div>

@@ -1,4 +1,4 @@
-const API_BASE_URL = 'https://localhost:7089/api';
+const API_BASE_URL = `${(window.timesheetApiBaseUrl || 'https://localhost:7089').replace(/\/+$/, '')}/api`;
 
 // GLOBAL APP OBJECT (FALLBACK IF SHARED IS MISSING)
 window.app = window.app || {
@@ -33,7 +33,60 @@ let employeeInfo = null;
 const englishMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const englishDays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const englishDaysShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const holidayMonthCache = new Map();
 
+function escapeCalendarText(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[character]);
+}
+
+async function getHolidaysForMonth(year, month) {
+    const key = `${year}-${String(month).padStart(2, '0')}`;
+    if (!holidayMonthCache.has(key)) {
+        holidayMonthCache.set(key, fetchAPI(`timesheet/holidays?year=${year}&month=${month}`)
+            .then(result => Array.isArray(result) ? result : [])
+            .catch(error => {
+                holidayMonthCache.delete(key);
+                throw error;
+            }));
+    }
+
+    return holidayMonthCache.get(key);
+}
+
+async function getHolidaysForDates(dates) {
+    const months = [...new Set(dates.map(date =>
+        `${date.getFullYear()}-${date.getMonth() + 1}`))];
+    const holidayLists = await Promise.all(months.map(month => {
+        const [year, monthNumber] = month.split('-').map(Number);
+        return getHolidaysForMonth(year, monthNumber);
+    }));
+
+    return new Map(holidayLists.flat().map(holiday => {
+        const date = holiday.holidayDate || holiday.HolidayDate || '';
+        const dateKey = String(date).slice(0, 10);
+        return [dateKey, {
+            name: holiday.holidayName || holiday.HolidayName || 'Holiday',
+            description: holiday.description || holiday.Description || ''
+        }];
+    }));
+}
+
+function renderCalendarHoliday(holiday) {
+    if (!holiday) return '';
+    const description = String(holiday.description || '').trim();
+    const name = escapeCalendarText(holiday.name);
+    const escapedDescription = escapeCalendarText(description);
+    return `<div class="calendar-holiday-note" title="${name}${description ? ` — ${escapedDescription}` : ''}">
+        <span class="calendar-holiday-name"><i class="bi bi-calendar-event me-1"></i>${name}</span>
+        ${description ? `<span class="calendar-holiday-description">${escapedDescription}</span>` : ''}
+    </div>`;
+}
 
 
 function showToast(message, type = 'error') {
@@ -258,7 +311,16 @@ async function renderMonthlyGrid() {
 
     const y = currentDate.getFullYear(), m = currentDate.getMonth();
     const targetParam = window.selectedInternId ? `&targetEmployeeId=${window.selectedInternId}` : '';
-    const data = await fetchAPI(`timesheet/monthly?year=${y}&month=${m + 1}${targetParam}`);
+    const [data, holidaysByDate] = await Promise.all([
+        fetchAPI(`timesheet/monthly?year=${y}&month=${m + 1}${targetParam}`),
+        getHolidaysForMonth(y, m + 1).then(holidays => new Map(holidays.map(holiday => {
+            const date = holiday.holidayDate || holiday.HolidayDate || '';
+            return [String(date).slice(0, 10), {
+                name: holiday.holidayName || holiday.HolidayName || 'Holiday',
+                description: holiday.description || holiday.Description || ''
+            }];
+        })))
+    ]);
 
     container.innerHTML = "";
     const firstDay = new Date(y, m, 1).getDay();
@@ -282,6 +344,7 @@ async function renderMonthlyGrid() {
             const dDate = new Date(day.date);
             return dDate.getFullYear() === y && dDate.getMonth() === m && dDate.getDate() === d;
         });
+        const holiday = holidaysByDate.get(dateParam);
         const hasWork = dayData && dayData.totalMinutes > 0;
         
         let dayBadgeHtml = '';
@@ -301,7 +364,9 @@ async function renderMonthlyGrid() {
         
         let workSummary = '';
         if (dayData && dayData.remark) {
-            if (dayData.remark === 'HOLIDAY') {
+            if (dayData.remark === 'HOLIDAY' && holiday) {
+                workSummary = '';
+            } else if (dayData.remark === 'HOLIDAY') {
                 workSummary = `<div style="background: #D31145; border-radius: 6px; padding: 6px 10px; margin-top: 10px;">
                     <span style="color: white; font-weight: 700; font-size: 0.75rem;">Holiday</span>
                 </div>`;
@@ -345,14 +410,19 @@ async function renderMonthlyGrid() {
             </div>`;
         }
 
+        const employeeEntryUrl = `/Timesheet/Employee/Entry?date=${dateParam}`;
+        const clickAction = window.selectedInternId || hasWork
+            ? `jumpToDaily('${dateParam}')`
+            : `window.location.href='${employeeEntryUrl}'`;
         container.innerHTML += `
             <div class="grid-cell ${isToday ? 'is-today' : ''} ${hasWork ? 'has-data' : ''}" 
-                 onclick="${hasWork ? `jumpToDaily('${dateParam}')` : `window.location.href='/Timesheet/Employee/Entry?date=${dateParam}'`}"
+                 onclick="${clickAction}"
                  style="position: relative; cursor: pointer; padding: 12px; height: 160px; border-right: 1px solid #E1E3EA; border-bottom: 1px solid #E1E3EA;">
                 <div class="d-flex justify-content-between align-items-start mb-2">
                     <span class="cell-date-num ${isWeekend && !isToday ? 'text-danger' : ''}" style="${isToday ? 'background: #3F4254; color: white; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.9rem;' : 'font-size: 0.95rem; font-weight: 700;'}">${d}</span>
                     ${dayBadgeHtml}
                 </div>
+                ${renderCalendarHoliday(holiday)}
                 ${workSummary}
             </div>`;
     }
@@ -366,10 +436,11 @@ async function renderMonthlyGrid() {
                 template: '<div class="popover shadow-sm border-0" role="tooltip"><div class="popover-arrow"></div><h3 class="popover-header bg-white border-bottom fw-bold" style="font-size: 0.8rem; padding: 8px 12px; color: #3F4254;"></h3><div class="popover-body" style="padding: 8px 12px;"></div></div>'
             });
         });
-    }
+}
 }
 
 async function renderWeeklyGrid() {
+    const headerRow = document.getElementById('weekly_header_row');
     const tableBody = document.querySelector('.weekly-master-table tbody');
     if (!tableBody) return;
 
@@ -378,7 +449,15 @@ async function renderWeeklyGrid() {
 
     const dateStr = currentDate.toISOString().split('T')[0];
     const targetParam = window.selectedInternId ? `&targetEmployeeId=${window.selectedInternId}` : '';
-    const data = await fetchAPI(`timesheet/weekly?weekStartDate=${dateStr}${targetParam}`);
+    const weekDates = Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(currentDate);
+        date.setDate(currentDate.getDate() + index);
+        return date;
+    });
+    const [data, holidaysByDate] = await Promise.all([
+        fetchAPI(`timesheet/weekly?weekStartDate=${dateStr}${targetParam}`),
+        getHolidaysForDates(weekDates)
+    ]);
 
     updateHeaderStatusBadge(data?.submissionStatus);
 
@@ -391,6 +470,7 @@ async function renderWeeklyGrid() {
         const d = new Date(currentDate);
         d.setDate(currentDate.getDate() + i);
         const dKey = d.toISOString().split('T')[0];
+        const holidayNotice = renderCalendarHoliday(holidaysByDate.get(dKey));
         
         const isWeekend = (d.getDay() === 0 || d.getDay() === 6);
         const hasActualRemark = day.hasComment === true || (day.remark && day.remark !== '' && day.remark !== 'OFF' && day.remark !== 'HOLIDAY' && day.remark !== 'PERSONAL LEAVE');
@@ -399,13 +479,13 @@ async function renderWeeklyGrid() {
         if (hasActualRemark) {
             bgClass = 'bg-light';
         }
-
+        
         // Status badge
         let statusBadge = '';
         if (day.status) {
             let bgCol = '#B5B5C3';
             let textCol = '#FFFFFF';
-            
+        
             if (day.status === 'Waiting for Approval' || day.status === 'Needs Approval') {
                 bgCol = '#DDB042';
             } else if (day.status === 'Approved') {
@@ -413,9 +493,9 @@ async function renderWeeklyGrid() {
             } else if (day.status === 'Need Revision' || day.status === 'Needs Revision') {
                 bgCol = '#C46227';
             }
-            
+
             statusBadge = `<span class="badge rounded-pill" style="background-color: ${bgCol}; color: ${textCol}; font-weight: 600; padding: 6px 14px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); letter-spacing: 0.4px;">${day.status}</span>`;
-        }
+    }
 
         // Projects
         const projectsHtml = day.projects && day.projects.length > 0 ? day.projects.join('<br>') : (day.remark === 'OFF' || day.remark === 'HOLIDAY' || day.remark === 'PERSONAL LEAVE' ? `<span class="text-gray-500 fw-bolder" style="letter-spacing: 0.5px">${day.remark}</span>` : '-');
@@ -432,7 +512,7 @@ async function renderWeeklyGrid() {
             const iconClass = hasActualRemark ? 'bi-chat-left-text-fill' : 'bi-chat-left-text';
             remarkHtml = `<i class="bi ${iconClass}" style="color: ${iconColor}; font-size: 1.25rem; cursor: pointer; padding: 4px; transition: color 0.2s;" onclick="event.stopPropagation(); alert('Remark comment logic goes here');"></i>`;
         }
-
+        
         // Handle Empty State Row
         if (day.totalMinutes === 0 && !hasActualRemark && day.remark !== 'OFF' && day.remark !== 'HOLIDAY' && day.remark !== 'PERSONAL LEAVE') {
             return `
@@ -441,6 +521,7 @@ async function renderWeeklyGrid() {
                 <td class="py-5"><span class="text-dark fw-bold">${day.dayOfWeek}</span></td>
                 <td class="py-5"><span class="text-gray-600 fw-bold">${day.date}</span></td>
                 <td colspan="6" class="text-center py-5">
+                    ${holidayNotice}
                     <span class="text-muted fw-bold d-inline-flex align-items-center justify-content-center" style="font-style: italic; background: #F9F9F9; padding: 8px 18px; border-radius: 50px; border: 1px dashed #E1E3EA; transition: all 0.2s;" onmouseover="this.style.background='#F1F3F8'; this.style.color='#181C32'" onmouseout="this.style.background='#F9F9F9'; this.style.color='#6C757D'">
                         <i class="bi bi-plus-circle me-2"></i>No entry. Click to fill timesheet
                     </span>
@@ -458,7 +539,7 @@ async function renderWeeklyGrid() {
             <td class="text-start py-5"><span class="text-dark fw-bold d-block" style="line-height: 1.6;">${appsHtml}</span></td>
             <td class="text-start py-5"><span class="text-dark fw-bold d-block" style="line-height: 1.6; max-width: 250px;">${tasksHtml}</span></td>
             <td class="text-start py-5"><span class="text-dark fw-bold d-block" style="line-height: 1.6;">${locationsHtml}</span></td>
-            <td class="text-center py-5">${remarkHtml}</td>
+            <td class="text-center py-5">${holidayNotice}${remarkHtml}</td>
         </tr>`;
     }).join('');
 }
@@ -469,15 +550,23 @@ async function renderDailyGrid() {
 
     const thead = tableBody.closest('table').querySelector('thead');
 
-    // UI Loading state
+    // UI header reset
     if (thead) {
         thead.style.display = '';
     }
-    tableBody.innerHTML = '<tr><td colspan="6" class="text-center p-10"><div class="spinner-border text-danger" role="status"></div></td></tr>';
 
     const dateStr = currentDate.toISOString().split('T')[0];
     const targetParam = window.selectedInternId ? `&targetEmployeeId=${window.selectedInternId}` : '';
-    const data = await fetchAPI(`timesheet/daily?date=${dateStr}${targetParam}`);
+    const [data, holidayList] = await Promise.all([
+        fetchAPI(`timesheet/daily?date=${dateStr}${targetParam}`),
+        getHolidaysForMonth(currentDate.getFullYear(), currentDate.getMonth() + 1)
+    ]);
+    const holiday = holidayList.find(item =>
+        String(item.holidayDate || item.HolidayDate || '').slice(0, 10) === dateStr);
+    const holidayNotice = renderCalendarHoliday(holiday ? {
+        name: holiday.holidayName || holiday.HolidayName || 'Holiday',
+        description: holiday.description || holiday.Description || ''
+    } : null);
 
     updateHeaderStatusBadge(data?.submissionStatus);
 
@@ -504,6 +593,7 @@ async function renderDailyGrid() {
                     <div style="background-color: #FDF8F8; padding: 60px 20px; border-radius: 12px; text-align: center; border: 1px solid #F5E6E6;">
                         <i class="bi bi-exclamation-triangle-fill" style="font-size: 2.8rem; color: #B8474E;"></i>
                         <h4 class="mt-4 fw-bolder" style="color: #3F4254; font-size: 1.15rem;">Daily Activities Not Found</h4>
+                        ${holidayNotice}
                         <p class="text-muted mt-2 mb-0" style="font-size: 0.95rem; font-weight: 500;">No activities recorded for this date. Please log your tasks to<br>proceed.</p>
                     </div>
                 </td>
@@ -525,6 +615,10 @@ async function renderDailyGrid() {
             <td class="p-4"><span class="text-gray-600">${entry.location}</span></td>
         </tr>
     `).join('');
+
+    if (holidayNotice) {
+        rowsHtml = `<tr><td colspan="6" class="p-4">${holidayNotice}</td></tr>${rowsHtml}`;
+    }
 
     if (data.supervisorRemark && data.supervisorRemark !== '[APPROVED]') {
         rowsHtml += `
@@ -844,42 +938,76 @@ async function initEntryPage() {
 
     label.innerText = `${englishDays[targetDate.getDay()]}, ${targetDate.getDate()} ${englishMonths[targetDate.getMonth()]} ${targetDate.getFullYear()}`;
 
-    // 1. Fetch Projects & Existing Entries
-    const [projectData, dailyData] = await Promise.all([
-        fetchAPI('timesheet/projects'),
-        fetchAPI(`timesheet/daily?date=${dateStr}`)
-    ]);
-    
-    if (projectData) window.projectsList = projectData;
-
     const tbody = document.getElementById('log_entry_tbody');
-    if (tbody) {
-        tbody.innerHTML = '';
-        if (dailyData && dailyData.entries && dailyData.entries.length > 0) {
-            dailyData.entries.forEach(entry => addNewLogEntry(entry));
-        } else {
-            // Default row if none exists
-            addNewLogEntry();
-        }
-    }
+    try {
+        const [projectData, dailyData] = await Promise.all([
+            fetchAPI('timesheet/projects'),
+            fetchAPI(`timesheet/daily?date=${dateStr}`)
+        ]);
 
-    const remarkContainer = document.getElementById('entry_supervisor_remark_container');
-    if (remarkContainer) {
-        if (dailyData && dailyData.supervisorRemark && dailyData.supervisorRemark !== '[APPROVED]') {
-            remarkContainer.innerHTML = `
-                <div style="background-color: #FFF5F8; border-left: 4px solid #D31145; padding: 16px; border-radius: 0 8px 8px 0;">
-                    <h6 class="fw-bolder mb-1" style="color: #D31145;"><i class="bi bi-chat-left-text-fill me-2"></i>Supervisor's Remark</h6>
-                    <p class="mb-0 text-dark" style="font-size: 0.95rem;">${dailyData.supervisorRemark}</p>
-                </div>
-            `;
-            remarkContainer.style.display = 'block';
-        } else {
-            remarkContainer.style.display = 'none';
+        if (!projectData || !dailyData) {
+            if (tbody) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-8">Unable to load timesheet data. Check your connection and sign-in, then refresh.</td></tr>';
+            }
+            document.querySelectorAll('.btn-add-row, .save-footer-sticky .btn-standard-primary').forEach(button => {
+                button.disabled = true;
+            });
+            return;
         }
-    }
 
-    syncProfileInfo();
-    calculateTotalLogHours();
+        window.projectsList = projectData;
+        if (tbody) {
+            tbody.innerHTML = '';
+            const entries = dailyData.entries || dailyData.Entries || [];
+            const savedOffDay = entries.some(entry =>
+                (entry.applicationUsed || entry.ApplicationUsed) === 'SYSTEM'
+                && (entry.durationMinutes ?? entry.DurationMinutes) === 0);
+            const workEntries = entries.filter(entry =>
+                (entry.applicationUsed || entry.ApplicationUsed) !== 'SYSTEM');
+
+            if (savedOffDay) {
+                window.selectDayTypeToggle?.('off');
+            } else if (workEntries.length > 0) {
+                workEntries.forEach(entry => addNewLogEntry(entry));
+            } else {
+                addNewLogEntry();
+            }
+        }
+
+        const remarkContainer = document.getElementById('entry_supervisor_remark_container');
+        const supervisorRemark = dailyData.supervisorRemark || dailyData.SupervisorRemark;
+        if (remarkContainer) {
+            if (supervisorRemark && supervisorRemark !== '[APPROVED]') {
+                const wrapper = document.createElement('div');
+                wrapper.style.cssText = 'background-color: #FFF5F8; border-left: 4px solid #D31145; padding: 16px; border-radius: 0 8px 8px 0;';
+                const heading = document.createElement('h6');
+                heading.className = 'fw-bolder mb-1';
+                heading.style.color = '#D31145';
+                heading.textContent = "Supervisor's Remark";
+                const remark = document.createElement('p');
+                remark.className = 'mb-0 text-dark';
+                remark.style.fontSize = '0.95rem';
+                remark.textContent = supervisorRemark;
+                wrapper.append(heading, remark);
+                remarkContainer.replaceChildren(wrapper);
+                remarkContainer.style.display = 'block';
+            } else {
+                remarkContainer.style.display = 'none';
+            }
+        }
+
+        syncProfileInfo();
+        calculateTotalLogHours();
+    } catch (error) {
+        console.error('Unable to initialize the daily timesheet entry:', error);
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-8">An unexpected error occurred while loading the timesheet. Refresh the page to try again.</td></tr>';
+        }
+        document.querySelectorAll('.btn-add-row, .save-footer-sticky .btn-standard-primary').forEach(button => {
+            button.disabled = true;
+        });
+        showToast('Unable to load the daily timesheet. Please refresh the page and try again.', 'error');
+    }
 }
 
 // --- DATA PERSISTENCE & BASIC VALIDATION ---
@@ -939,11 +1067,10 @@ async function fetchAPI(endpoint, options = {}) {
 
 
     try {
-        const token = localStorage.getItem('aia_jwt_token');
+        const token = window.aiaAuth?.get()?.token || localStorage.getItem('aia_jwt_token');
         const response = await fetch(`${API_BASE_URL}/${endpoint}`, {
             ...options,
             signal: controller.signal,
-            credentials: 'include',
             cache: 'no-store', // Prevent aggressive browser caching of GET requests
             headers: {
                 'Content-Type': 'application/json',
@@ -955,14 +1082,13 @@ async function fetchAPI(endpoint, options = {}) {
 
         if (response.status === 401) {
             console.error('401 Unauthorized in timesheet-management');
-            // localStorage.removeItem('aia_jwt_token');
-            // window.location.href = '/Account/Login';
+            showToast('Your session has expired. Please sign in again.', 'error');
             return null;
         }
 
         const result = await response.json();
         
-        if (!response.ok || (result && result.isError)) {
+        if (!response.ok || (result && (result.isError || result.IsError))) {
             let errorMsg = result.statusMessage || result.StatusMessage || result.message || result.Message;
             
             // If there are detailed validation errors in 'content', display them
@@ -991,6 +1117,27 @@ async function fetchAPI(endpoint, options = {}) {
     }
 }
 
+function getEmployeeTimesheetReturnUrl() {
+    const dashboardUrl = '/Timesheet/Employee/Dashboard';
+    if (!document.referrer) return dashboardUrl;
+
+    try {
+        const previousPage = new URL(document.referrer);
+        if (previousPage.origin !== window.location.origin || previousPage.pathname === window.location.pathname) {
+            return dashboardUrl;
+        }
+
+        return `${previousPage.pathname}${previousPage.search}${previousPage.hash}`;
+    } catch (error) {
+        console.error('Unable to determine the previous timesheet page:', error);
+        return dashboardUrl;
+    }
+}
+
+function returnToEmployeeTimesheetPreviousPage() {
+    window.location.href = getEmployeeTimesheetReturnUrl();
+}
+
 async function saveDailyTimesheet() {
     const urlParams = new URLSearchParams(window.location.search);
     let dateStr = urlParams.get('date');
@@ -998,39 +1145,43 @@ async function saveDailyTimesheet() {
         dateStr = new Date().toISOString().split('T')[0];
     }
 
-    const dayType = document.querySelector('input[name="day_type"]:checked')?.value || 'working';
+    const dayType = document.getElementById('day_type_select')?.value
+        || document.querySelector('input[name="day_type"]:checked')?.value
+        || 'working';
     const rows = document.querySelectorAll('#log_entry_tbody tr');
     let entries = [];
     let totalMinutes = 0;
 
     // IF WORKING: Validate rows
     if (dayType === 'working') {
-        for (const row of rows) {
-            const durationStr = row.querySelector('.duration-trigger')?.value || "00h 00m";
-            const projectIdRaw = row.querySelector('.aia-select-id')?.value;
-            const appUsed = row.querySelector('input[placeholder="App Used"]')?.value || "";
-            const taskDescription = row.querySelector('textarea')?.value || "";
-            const projectLeadIdRaw = row.querySelector('.aia-select-lead-id')?.value || "1";
-            
-            const selects = row.querySelectorAll('.aia-custom-select-wrap');
-            const locationIdRaw = selects.length > 1 ? selects[1].querySelector('.aia-select-id')?.value || "0" : "0";
+    for (const row of rows) {
+        const durationStr = row.querySelector('.duration-trigger')?.value || "00h 00m";
+        const projectIdRaw = row.querySelector('.aia-select-id')?.value;
+        const appUsed = row.querySelector('input[placeholder="App Used"]')?.value || "";
+        const taskDescription = row.querySelector('textarea')?.value || "";
+        const projectLeadIdRaw = row.querySelector('.aia-select-lead-id')?.value || "1";
+        
+        // Find the second custom select (Location)
+        const selects = row.querySelectorAll('.aia-custom-select-wrap');
+        const locationIdRaw = selects.length > 1 ? selects[1].querySelector('.aia-select-id')?.value || "0" : "0";
 
-            if (durationStr === "00h 00m") {
-                showToast("Work duration cannot be 00h 00m.", 'error');
-                return;
-            }
-            if (!projectIdRaw || projectIdRaw === "0") {
-                showToast("Please select a project for all entries.", 'error');
-                return;
-            }
+        // Basic Validation
+        if (durationStr === "00h 00m") {
+            showToast("Work duration cannot be 00h 00m.", 'error');
+            return;
+        }
+        if (!projectIdRaw || projectIdRaw === "0") {
+            showToast("Please select a project for all entries.", 'error');
+            return;
+        }
             if (!appUsed.trim()) {
                 showToast("Application used cannot be empty.", 'error');
                 return;
             }
-            if (!taskDescription.trim()) {
-                showToast("Task description cannot be empty.", 'error');
-                return;
-            }
+        if (!taskDescription.trim()) {
+            showToast("Task description cannot be empty.", 'error');
+            return;
+        }
             if (!projectLeadIdRaw || projectLeadIdRaw === "0") {
                 showToast("Please ensure a project lead is assigned.", 'error');
                 return;
@@ -1040,45 +1191,53 @@ async function saveDailyTimesheet() {
                 return;
             }
 
-            const match = durationStr.match(/(\d+)h\s+(\d+)m/);
-            const mins = match ? (parseInt(match[1]) * 60 + parseInt(match[2])) : 0;
-            totalMinutes += mins;
+        const match = durationStr.match(/(\d+)h\s+(\d+)m/);
+        const mins = match ? (parseInt(match[1]) * 60 + parseInt(match[2])) : 0;
+        totalMinutes += mins;
 
-            entries.push({
-                durationMinutes: mins,
+        entries.push({
+            durationMinutes: mins,
                 projectId: parseInt(projectIdRaw) || 0,
-                applicationUsed: appUsed,
-                taskDescription: taskDescription,
+            applicationUsed: appUsed,
+            taskDescription: taskDescription,
                 projectLeadId: parseInt(projectLeadIdRaw) || 0,
                 location: parseInt(locationIdRaw) || 0
-            });
-        }
+        });
+    }
 
-        if (totalMinutes > 1440) {
-            showToast("Total daily duration cannot exceed 24 hours.", 'error');
-            return;
-        }
+    if (totalMinutes > 1440) {
+        app.loading.hide();
+        showToast("Total daily duration cannot exceed 24 hours.", 'error');
+        return;
+    }
 
-        if (entries.length === 0) {
-            showToast("At least one entry is required to save.", 'error');
-            return;
-        }
+    if (entries.length === 0) {
+        app.loading.hide();
+        showToast("At least one entry is required to save.", 'error');
+        return;
+    }
     } else {
         // HOLIDAY or OFF: No entries needed
         entries = []; 
     }
 
-    const result = await fetchAPI('timesheet/entry', {
-        method: 'POST',
-        body: JSON.stringify({
-            date: dateStr,
-            dayType: dayType, // Send dayType to backend
-            entries: entries
-        })
-    });
+    app.loading.show('Saving Daily Entry...');
+    let result;
+    try {
+        result = await fetchAPI('timesheet/entry', {
+            method: 'POST',
+            body: JSON.stringify({
+                date: dateStr,
+                dayType: dayType,
+                entries: entries
+            })
+        });
+    } finally {
+        app.loading.hide();
+    }
 
     if (result) {
-        window.location.href = '/Timesheet/Employee/Dashboard';
+        returnToEmployeeTimesheetPreviousPage();
     }
 }
 
@@ -1153,7 +1312,8 @@ async function initDashboard() {
             let eName = actualData.employeeName || actualData.EmployeeName || "User";
             // Clean up any potential role suffixes just in case
             eName = eName.replace(/\s(Intern|Admin|Supervisor)$/i, "");
-            welcomeEl.innerText = `${g}, ${eName}!`;
+            eName = eName.trim().split(/\s+/)[0];
+            welcomeEl.textContent = `${g}, ${eName}`;
         }
 
         // 2. Status Card
@@ -1248,10 +1408,38 @@ function renderToDoList(tasks) {
     
     if (!todoContent) return;
 
-    if (!tasks || tasks.length === 0) {
+    if (!todoContent.dataset.taskActionsBound) {
+        todoContent.addEventListener('change', event => {
+            const checkbox = event.target.closest('[data-task-toggle]');
+            if (checkbox) toggleTask(Number(checkbox.dataset.taskToggle), checkbox);
+        });
+        todoContent.addEventListener('click', event => {
+            const deleteButton = event.target.closest('[data-task-delete]');
+            if (deleteButton) deleteTask(Number(deleteButton.dataset.taskDelete), deleteButton);
+        });
+        todoContent.dataset.taskActionsBound = 'true';
+    }
+
+    const normalizedTasks = Array.isArray(tasks) ? tasks.map(task => {
+        const rawPriority = task.priority ?? task.Priority ?? 'Low';
+        const priority = typeof rawPriority === 'number'
+            ? (rawPriority === 2 ? 'High' : rawPriority === 1 ? 'Medium' : 'Low')
+            : String(rawPriority);
+        return {
+            id: Number(task.id ?? task.Id),
+            taskName: String(task.taskName ?? task.TaskName ?? ''),
+            dueDate: task.dueDate ?? task.DueDate ?? '',
+            priority,
+            isCompleted: Boolean(task.isCompleted ?? task.IsCompleted)
+        };
+    }) : [];
+
+    todoContent.classList.toggle('todo-content--scrollable', normalizedTasks.length > 0);
+
+    if (normalizedTasks.length === 0) {
         todoContent.innerHTML = `
             <div class="my-auto">
-                <img src="/assets/media/illustrations/sigma-1/17.png" class="todo-illustration" />
+                <img src="/assets/media/illustrations/sigma-1/17.png" class="todo-illustration" alt="" />
                 <span class="fs-6 mb-1 d-block">No tasks yet. Add one!</span>
                 <p class="text-muted fs-8 fw-bold">Keep track of your daily priorities.</p>
             </div>
@@ -1261,8 +1449,8 @@ function renderToDoList(tasks) {
         return;
     }
 
-    const completedCount = tasks.filter(t => t.isCompleted).length;
-    const totalCount = tasks.length;
+    const completedCount = normalizedTasks.filter(task => task.isCompleted).length;
+    const totalCount = normalizedTasks.length;
     const progress = Math.round((completedCount / totalCount) * 100);
 
     if (progressText) progressText.innerText = `${completedCount} of ${totalCount} tasks completed`;
@@ -1270,20 +1458,20 @@ function renderToDoList(tasks) {
 
     todoContent.innerHTML = `
         <div class="w-100 mt-2">
-            ${tasks.map(t => `
-                <div class="d-flex align-items-center mb-4 p-4 rounded-4 ${t.isCompleted ? 'bg-light-success bg-opacity-10' : 'bg-white border shadow-sm'}" style="transition: all 0.2s">
+            ${normalizedTasks.map(task => `
+                <div class="d-flex align-items-center mb-4 p-4 rounded-4 ${task.isCompleted ? 'bg-light-success bg-opacity-10' : 'bg-white border shadow-sm'}" style="transition: all 0.2s">
                     <div class="form-check form-check-custom form-check-solid me-4">
-                        <input class="form-check-input h-20px w-20px" type="checkbox" ${t.isCompleted ? 'checked' : ''} onchange="toggleTask(${t.id})" />
+                        <input class="form-check-input h-20px w-20px" type="checkbox" data-task-toggle="${Number.isSafeInteger(task.id) && task.id > 0 ? task.id : ''}" aria-label="${task.isCompleted ? 'Mark task incomplete' : 'Mark task complete'}" ${task.isCompleted ? 'checked' : ''} ${Number.isSafeInteger(task.id) && task.id > 0 ? '' : 'disabled'} />
                     </div>
                     <div class="flex-grow-1 text-start">
-                        <span class="fw-boldest fs-6 ${t.isCompleted ? 'text-decoration-line-through text-gray-500' : 'text-gray-800'}">${t.taskName}</span>
+                        <span class="fw-boldest fs-6 ${task.isCompleted ? 'text-decoration-line-through text-gray-500' : 'text-gray-800'}">${escapeCalendarText(task.taskName)}</span>
                         <div class="mt-1">
-                            ${t.dueDate ? `<span class="text-muted fs-9 fw-bold"><i class="bi bi-calendar-event fs-9 me-1"></i>${t.dueDate}</span>` : ''}
+                            ${task.dueDate ? `<span class="text-muted fs-9 fw-bold"><i class="bi bi-calendar-event fs-9 me-1"></i>${escapeCalendarText(task.dueDate)}</span>` : ''}
                         </div>
                     </div>
                     <div class="d-flex align-items-center gap-3">
-                        <span class="badge badge-light-${t.priority === 'High' ? 'danger' : (t.priority === 'Medium' ? 'warning' : 'success')} fs-9 px-2 py-1">${t.priority}</span>
-                        <button class="btn btn-icon btn-active-light-danger btn-sm w-30px h-30px" onclick="deleteTask(${t.id})">
+                        <span class="badge badge-light-${task.priority === 'High' ? 'danger' : (task.priority === 'Medium' ? 'warning' : 'success')} fs-9 px-2 py-1">${escapeCalendarText(task.priority)}</span>
+                        <button type="button" class="btn btn-icon btn-active-light-danger btn-sm w-30px h-30px" data-task-delete="${Number.isSafeInteger(task.id) && task.id > 0 ? task.id : ''}" aria-label="Delete task" ${Number.isSafeInteger(task.id) && task.id > 0 ? '' : 'disabled'}>
                             <i class="bi bi-trash fs-6"></i>
                         </button>
                     </div>
@@ -1293,14 +1481,41 @@ function renderToDoList(tasks) {
     `;
 }
 
-async function toggleTask(taskId) {
-    const result = await fetchAPI(`timesheet/todos/${taskId}/toggle`, { method: 'PATCH' });
-    if (result) initDashboard();
+async function toggleTask(taskId, checkbox) {
+    if (!Number.isSafeInteger(taskId) || taskId <= 0) {
+        showToast('This task has an invalid ID. Refresh the dashboard and try again.', 'error');
+        if (checkbox) checkbox.checked = !checkbox.checked;
+        return;
+    }
+
+    if (checkbox) checkbox.disabled = true;
+    try {
+        const result = await fetchAPI(`timesheet/todos/${taskId}/toggle`, { method: 'PATCH' });
+        if (result) {
+            await initDashboard();
+        } else if (checkbox) {
+            checkbox.checked = !checkbox.checked;
+        }
+    } finally {
+        if (checkbox?.isConnected) checkbox.disabled = false;
+    }
 }
 
-async function deleteTask(taskId) {
-    const result = await fetchAPI(`timesheet/todos/${taskId}`, { method: 'DELETE' });
-    if (result) initDashboard();
+async function deleteTask(taskId, button) {
+    if (!Number.isSafeInteger(taskId) || taskId <= 0) {
+        showToast('This task has an invalid ID. Refresh the dashboard and try again.', 'error');
+        return;
+    }
+
+    if (button) button.disabled = true;
+    try {
+        const result = await fetchAPI(`timesheet/todos/${taskId}`, { method: 'DELETE' });
+        if (result) {
+            await initDashboard();
+        }
+    } finally {
+        if (button?.isConnected) button.disabled = false;
+    }
 }
 
 /* --- NEW TASK MODAL LOGIC --- */
@@ -1310,6 +1525,22 @@ let selectedPriority = 2; // Default HIGH
 
 function initTaskModal() {
     renderTaskDaySelector();
+    const trigger = document.getElementById('new_task_btn');
+    if (trigger && !trigger.dataset.modalHandlerBound) {
+        trigger.addEventListener('click', openNewTaskModal);
+        trigger.dataset.modalHandlerBound = 'true';
+    }
+}
+
+function openNewTaskModal() {
+    const modalEl = document.getElementById('modal_new_task');
+    if (!modalEl || !window.bootstrap?.Modal) {
+        showToast('The New Task dialog is unavailable. Please refresh the page and try again.', 'error');
+        return;
+    }
+
+    const modal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+    modal.show();
 }
 
 function jumpToToday() {
@@ -1434,7 +1665,7 @@ async function confirmNewTask() {
 document.addEventListener('DOMContentLoaded', () => {
     // Dispatch inits
     setTimeout(() => {
-        if (document.getElementById('monthly_grid_container')) renderCurrentState();
+        if (document.getElementById('monthly_grid_container') && !document.getElementById('intern_list_dropdown')) renderCurrentState();
         if (document.getElementById('intern_name_label')) syncProfileInfo();
         if (document.getElementById('entry_date_label')) initEntryPage();
         if (document.getElementById('welcome_text')) initDashboard();

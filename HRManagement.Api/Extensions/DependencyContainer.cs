@@ -1,84 +1,78 @@
-using FluentValidation;
-using MediatR;
-using Microsoft.EntityFrameworkCore;
-
+using HRManagement.Application.Auth.Permissions;
+using HRManagement.Application.Behaviors;
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Application.Interfaces;
 using HRManagement.Application.Mappings;
-using HRManagement.Application.Queries;
-using HRManagement.Domain.SeedWork;
-using HRManagement.MsSQL;
+using HRManagement.Application.Services;
 using HRManagement.Domain.Interfaces;
-using HRManagement.MsSQL.Repositories;
+using HRManagement.Domain.SeedWork;
+using HRManagement.Extensions;
 using HRManagement.MsSQL.Authentications;
 using HRManagement.MsSQL.Base;
+using HRManagement.MsSQL.Repositories;
 using HRManagement.MsSQL.Services;
-using HRManagement.Application.Auth.Permission;
-using Microsoft.AspNetCore.Authorization;
 using HRManagement.MsSQL.Timesheet;
 
-namespace HRManagement.Extensions
+using FluentValidation;
+using MediatR;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Azure;
+
+namespace HRManagement.Api.Extensions
 {
     public static class DependencyContainer
     {
         public static IServiceCollection RegisterServices(this IServiceCollection services, IConfiguration configuration)
         {
-            // 1. Database Setup
-            var connectionString = configuration["AppSetting:DbConnectionString"] ?? throw new InvalidOperationException("Database Connection String is missing!");
-            services.AddDbContext<AppDbContext>(options =>
-                options.UseSqlServer(connectionString, sqlOptions =>
-                {
-                    sqlOptions.EnableRetryOnFailure(
-                        maxRetryCount: 5,
-                        maxRetryDelay: TimeSpan.FromSeconds(30),
-                        errorNumbersToAdd: null);
-                }));
-            
-            services.AddScoped<IApplicationDbContext>(provider => 
-                provider.GetRequiredService<AppDbContext>());
+            var applicationAssembly = typeof(Application.AssemblyReference).Assembly;
 
-            // 2. Unit of Work & Repositories
+            services.AddMediatR(cfg =>
+            {
+                cfg.RegisterServicesFromAssemblies(applicationAssembly);
+            });
+
+            services.AddValidatorsFromAssembly(applicationAssembly);
+            services.AddAutoMapper(cfg => cfg.AddMaps(typeof(EmployeeMappingProfile).Assembly));
+
             services.AddScoped<IUnitOfWork, UnitOfWork>();
+            services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<AppDbContext>());
+            services.AddScoped<ICurrentUserService, CurrentUserService>();
+            services.AddSingleton<IPasswordHasher, PasswordHasher>();
+
+            services.Configure<AzureStorageOptions>(configuration.GetSection(AzureStorageOptions.SectionName));
+
+            services.AddAzureClients(clientBuilder =>
+            {
+                var connectionString = configuration.GetValue<string>("AppSetting:AzureStorage:ConnectionString");
+                clientBuilder.AddBlobServiceClient(connectionString);
+            });
+
+            // 3. Daftarkan FileStorageService milikmu
+            services.AddScoped<IFileStorageService, FileStorageService>();
+
+            services.AddScoped<IAuthorizationRepository, AuthorizationRepository>();
             services.AddScoped<IEmployeeRepository, EmployeeRepository>();
+            services.AddScoped<ILookupRepository, LookupRepository>();
             services.AddScoped<IRequestRepository, RequestRepository>();
             services.AddScoped<IUserRepository, UserRepository>();
-            services.AddScoped<ILookupRepository, LookupRepository>();
-            services.AddScoped<IAuthorizationRepository, AuthorizationRepository>();
-            
-            // Timesheet Module (Modular Repositories)
             services.AddScoped<ITimesheetProjectRepository, TimesheetProjectRepository>();
             services.AddScoped<ITimesheetEntryRepository, TimesheetEntryRepository>();
             services.AddScoped<ITimesheetSubmissionRepository, TimesheetSubmissionRepository>();
             services.AddScoped<ITodoTaskRepository, TodoTaskRepository>();
 
-            services.AddScoped<ICurrentUserService, CurrentUserService>();
-            services.AddSingleton<IPasswordHasher, PasswordHasher>();
-            services.AddTransient(typeof(IPipelineBehavior<,>), typeof(LoggingPipelineBehavior<,>));
-            services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationPipelineBehavior<,>));
-            services.AddHttpContextAccessor();
-
-            // 3. Authorization
             services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
             services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 
-            // 4. MediatR, AutoMapper & FluentValidation
-            var applicationAssembly = typeof(GetMyProfileQuery).Assembly; 
-            services.AddValidatorsFromAssembly(applicationAssembly);
-            
-            services.AddMediatR(cfg =>
-            {
-                cfg.RegisterServicesFromAssembly(applicationAssembly);
-            });
+            services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+            services.AddTransient(typeof(IPipelineBehavior<,>), typeof(LoggingPipelineBehavior<,>));
 
-            services.AddAutoMapper(cfg => 
-            {
-                cfg.AddMaps(typeof(EmployeeMappingProfile).Assembly);
-            });
+            services.AddScoped<JwtTokenHandler>();
+            services.AddSingleton<ITimesheetExcelExporter, TimesheetExcelExporter>();
+            services.AddScoped<ITimesheetEmailService, TimesheetEmailService>();
+            services.AddHttpContextAccessor();
+
             return services;
         }
     }
 }
-
-
-
-
-

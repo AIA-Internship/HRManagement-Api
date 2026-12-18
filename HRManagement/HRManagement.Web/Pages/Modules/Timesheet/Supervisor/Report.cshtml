@@ -1,8 +1,10 @@
 @page "/Timesheet/Supervisor/Report"
 @model HRManagement.Web.Pages.Modules.Timesheet.Supervisor.ReportModel
 @using HRManagement.Web.Models.Shared
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     ViewData["Title"] = "Approval Management";
+    var apiBaseUrl = (Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7089").TrimEnd('/');
 }
 
 @section Styles {
@@ -207,7 +209,7 @@
         Title = "Employee Approval Center",
         Subtitle = "Audit and track employee timesheet submissions and compliance",
         Breadcrumbs = new List<BreadcrumbItem> {
-            new BreadcrumbItem { Title = "Timesheet", Url = "/Timesheet/Supervisor/Dashboard" },
+            new BreadcrumbItem { Title = "Dashboard", Url = "/Timesheet/Supervisor/Dashboard" },
             new BreadcrumbItem { Title = "Employee Approval Center" }
         }
     })
@@ -311,6 +313,10 @@
 </div>
 
 @section Scripts {
+    <script>
+        window.timesheetApiBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(apiBaseUrl));
+    </script>
     <script src="~/apps/modules/timesheet/js/timesheet-management.js" asp-append-version="true"></script>
+    <script src="~/apps/modules/timesheet/js/timesheet-export.js" asp-append-version="true"></script>
     <script src="~/apps/modules/timesheet/js/approval-management.js" asp-append-version="true"></script>
 }

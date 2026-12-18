@@ -67,7 +67,21 @@ public class TimesheetDashboardController : ValidateController<TimesheetDashboar
             return Result.Success(result);
         });
     }
-}
 
+    [HttpGet("supervisor/interns")]
+    [Authorize(Roles = "Supervisor")]
+    [ProducesResponseType(typeof(List<InternLookupDto>), 200)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(403)]
+    public async Task<ActionResult<List<InternLookupDto>>> GetSupervisorInterns(CancellationToken cancellationToken)
+    {
+        var query = new GetSupervisorInternsQuery();
+        return await this.ValidateAndExecute<List<InternLookupDto>>(query, async request =>
+        {
+            var result = await _mediator.Send((GetSupervisorInternsQuery)request, cancellationToken);
+            return result;
+        });
+    }
+}
 
 

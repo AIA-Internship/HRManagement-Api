@@ -1,5 +1,7 @@
+using System.Globalization;
 using HRManagement.Domain.Interfaces;
 using HRManagement.Application.Interfaces;
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Models.Payload.TimesheetDtos.Queries.Dto;
 using HRManagement.Domain.Models.Response.Shared;
 using HRManagement.Domain.Models.Tables;
@@ -60,7 +62,7 @@ public class GetSupervisorDashboardQuery : IRequest<ApiResponse<SupervisorDashbo
             // Filter interns (Relaxed to show all active interns for data visibility)
             var activeInterns = await appDbContext.Employee
                 .AsNoTracking()
-                .Where(e => e.RoleId == employeeRole.Id && e.IsActive)
+                .Where(e => e.RoleId == employeeRole.Id && e.IsActive && !e.IsDeleted)
                 .ToListAsync(cancellationToken);
             
             var internIds = activeInterns.Select(i => i.Id).ToList();
@@ -72,23 +74,51 @@ public class GetSupervisorDashboardQuery : IRequest<ApiResponse<SupervisorDashbo
 
             // Pending approvals for MY interns (Daily Approval Logic)
             // If an intern has TimesheetEntries for a month, but that month is NOT fully approved (Status = 1), it needs approval.
-            var entryMonths = await appDbContext.TimesheetEntries
+            var entryRows = await appDbContext.TimesheetEntries
                 .AsNoTracking()
                 .Where(e => internIds.Contains(e.EmployeeId) && !e.IsDeleted)
-                .Select(e => new { e.EmployeeId, e.EntryDate.Year, e.EntryDate.Month })
-                .Distinct()
                 .ToListAsync(cancellationToken);
+            var entryMonths = entryRows
+                .Select(e => new { e.EmployeeId, Year = e.EntryDate.Year, Month = e.EntryDate.Month })
+                .Distinct()
+                .ToList();
 
             var existingSubmissions = await appDbContext.TimesheetSubmissions
                 .AsNoTracking()
                 .Where(s => internIds.Contains(s.EmployeeId) && !s.IsDeleted)
+                .ToListAsync(cancellationToken);
+            var submissionIds = existingSubmissions.Select(s => s.Id).ToList();
+            var comments = await appDbContext.TimesheetDayComments
+                .AsNoTracking()
+                .Where(c => submissionIds.Contains(c.SubmissionId) && !c.IsDeleted)
+                .ToListAsync(cancellationToken);
+            var entryYears = entryMonths.Select(em => em.Year).Distinct().ToList();
+            var holidays = await appDbContext.TimesheetHolidays
+                .AsNoTracking()
+                .Where(h => entryYears.Contains(h.HolidayDate.Year) && !h.IsDeleted)
                 .ToListAsync(cancellationToken);
 
             var pendingDtos = new List<PendingApprovalItemDto>();
             foreach (var em in entryMonths)
             {
                 var sub = existingSubmissions.FirstOrDefault(s => s.EmployeeId == em.EmployeeId && s.Year == em.Year && s.Month == em.Month);
-                if (sub == null || sub.Status != 1)
+                var monthEntries = entryRows
+                    .Where(e => e.EmployeeId == em.EmployeeId && e.EntryDate.Year == em.Year && e.EntryDate.Month == em.Month)
+                    .ToList();
+                var submissionComments = sub is null
+                    ? []
+                    : comments.Where(c => c.SubmissionId == sub.Id).ToList();
+                var effectiveStatus = sub is null
+                    ? 0
+                    : TimesheetMonthlyApproval.GetEffectiveStatus(
+                        sub.Status,
+                        em.Year,
+                        em.Month,
+                        monthEntries,
+                        holidays.Where(h => h.HolidayDate.Year == em.Year),
+                        submissionComments);
+
+                if (effectiveStatus != 1)
                 {
                     pendingDtos.Add(new PendingApprovalItemDto
                     {
@@ -98,7 +128,7 @@ public class GetSupervisorDashboardQuery : IRequest<ApiResponse<SupervisorDashbo
                         Year = em.Year,
                         Month = em.Month,
                         SubmittedDate = sub?.SubmittedDate.ToString("yyyy-MM-dd HH:mm") ?? "",
-                        Status = sub?.Status == 2 ? "Need Revision" : "Waiting for Approval"
+                        Status = effectiveStatus == 2 ? "Need Revision" : "Waiting for Approval"
                     });
                 }
             }
@@ -146,9 +176,19 @@ public class GetSupervisorDashboardQuery : IRequest<ApiResponse<SupervisorDashbo
             }
 
             var allProjects = await appDbContext.TimesheetProjects.AsNoTracking().ToListAsync(cancellationToken);
-            foreach (var e in filteredEntries) {
-                e.Employee = activeInterns.FirstOrDefault(i => i.Id == e.EmployeeId);
-                e.Project = allProjects.FirstOrDefault(p => p.Id == e.ProjectId);
+            foreach (var entry in filteredEntries)
+            {
+                var employee = activeInterns.FirstOrDefault(i => i.Id == entry.EmployeeId);
+                if (employee is not null)
+                {
+                    entry.Employee = employee;
+                }
+
+                var project = allProjects.FirstOrDefault(p => p.Id == entry.ProjectId);
+                if (project is not null)
+                {
+                    entry.Project = project;
+                }
             }
 
             var internBreakdown = filteredEntries
@@ -192,9 +232,19 @@ public class GetSupervisorDashboardQuery : IRequest<ApiResponse<SupervisorDashbo
                 .Take(5)
                 .ToListAsync(cancellationToken);
 
-            foreach (var e in recentEntries) {
-                e.Employee = activeInterns.FirstOrDefault(i => i.Id == e.EmployeeId);
-                e.Project = allProjects.FirstOrDefault(p => p.Id == e.ProjectId);
+            foreach (var entry in recentEntries)
+            {
+                var employee = activeInterns.FirstOrDefault(i => i.Id == entry.EmployeeId);
+                if (employee is not null)
+                {
+                    entry.Employee = employee;
+                }
+
+                var project = allProjects.FirstOrDefault(p => p.Id == entry.ProjectId);
+                if (project is not null)
+                {
+                    entry.Project = project;
+                }
             }
 
             var recentActivity = recentEntries.Select(e => new RecentActivityDto
@@ -286,7 +336,7 @@ public class GetApprovalReportQuery : IRequest<ApiResponse<SupervisorApprovalRep
                 // All active interns
                 var interns = await appDbContext.Employee
                     .AsNoTracking()
-                    .Where(e => e.RoleId == employeeRole.Id && e.IsActive)
+                    .Where(e => e.RoleId == employeeRole.Id && e.IsActive && !e.IsDeleted)
                     .ToListAsync(cancellationToken);
                 
                 var internIdList = interns.Select(i => i.Id).ToList();
@@ -297,6 +347,20 @@ public class GetApprovalReportQuery : IRequest<ApiResponse<SupervisorApprovalRep
                     .Where(s => internIdList.Contains(s.EmployeeId) && !s.IsDeleted)
                     .OrderByDescending(s => s.SubmittedDate)
                     .ToListAsync(cancellationToken);
+                var submissionIds = allSubmissions.Select(s => s.Id).ToList();
+                var submissionYears = allSubmissions.Select(s => s.Year).Distinct().ToList();
+                var monthEntries = await appDbContext.TimesheetEntries
+                    .AsNoTracking()
+                    .Where(e => internIdList.Contains(e.EmployeeId) && submissionYears.Contains(e.EntryDate.Year) && !e.IsDeleted)
+                    .ToListAsync(cancellationToken);
+                var reviewComments = await appDbContext.TimesheetDayComments
+                    .AsNoTracking()
+                    .Where(c => submissionIds.Contains(c.SubmissionId) && !c.IsDeleted)
+                    .ToListAsync(cancellationToken);
+                var approvalHolidays = await appDbContext.TimesheetHolidays
+                    .AsNoTracking()
+                    .Where(h => submissionYears.Contains(h.HolidayDate.Year) && !h.IsDeleted)
+                    .ToListAsync(cancellationToken);
 
                 // MANUALLY HYDRATE Employee
                 var submissionEmployeeIds = allSubmissions.Select(s => s.EmployeeId).Distinct().ToList();
@@ -305,9 +369,19 @@ public class GetApprovalReportQuery : IRequest<ApiResponse<SupervisorApprovalRep
                     .ToListAsync(cancellationToken);
                 foreach (var s in allSubmissions) s.Employee = submissionEmployees.FirstOrDefault(e => e.Id == s.EmployeeId);
 
-                // 1. Pending Approvals (status = 0)
+                var effectiveStatuses = allSubmissions.ToDictionary(
+                    s => s.Id,
+                    s => TimesheetMonthlyApproval.GetEffectiveStatus(
+                        s.Status,
+                        s.Year,
+                        s.Month,
+                        monthEntries.Where(e => e.EmployeeId == s.EmployeeId && e.EntryDate.Year == s.Year && e.EntryDate.Month == s.Month),
+                        approvalHolidays.Where(h => h.HolidayDate.Year == s.Year),
+                        reviewComments.Where(c => c.SubmissionId == s.Id)));
+
+                // 1. Pending Approvals
                 var pending = allSubmissions
-                    .Where(s => s.Status == 0)
+                    .Where(s => effectiveStatuses[s.Id] == 0)
                     .Select(s => new PendingApprovalItemDto
                     {
                         SubmissionId = s.Id,
@@ -362,9 +436,9 @@ public class GetApprovalReportQuery : IRequest<ApiResponse<SupervisorApprovalRep
                     });
                 }
 
-                // 3. Approval History (status = 1 or 2)
+                // 3. Approval History
                 var history = allSubmissions
-                    .Where(s => s.Status is 1 or 2)
+                    .Where(s => effectiveStatuses[s.Id] is 1 or 2)
                     .Select(s => new ApprovalHistoryItemDto
                     {
                         SubmissionId = s.Id,
@@ -373,7 +447,7 @@ public class GetApprovalReportQuery : IRequest<ApiResponse<SupervisorApprovalRep
                         Year = s.Year,
                         Month = s.Month,
                         SubmittedDate = s.SubmittedDate.ToString("yyyy-MM-dd HH:mm"),
-                        Status = s.Status == 1 ? "Approved" : "Need Revision",
+                        Status = effectiveStatuses[s.Id] == 1 ? "Approved" : "Need Revision",
                         RevisionNote = s.RevisionNote,
                         ReviewedDate = s.ReviewedDate?.ToString("yyyy-MM-dd HH:mm")
                     }).ToList();
@@ -490,10 +564,32 @@ public class GetTimesheetReviewQuery : IRequest<ApiResponse<SupervisorReviewResp
                 return ApiHelperResponse.Failed<SupervisorReviewResponseDto>("Review target not found.");
             }
 
+            var activeEmployee = await appDbContext.Employee
+                .Include(e => e.Role)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    e => e.Id == employeeId && e.IsActive && !e.IsDeleted && e.Role.Name == "Employee",
+                    cancellationToken);
+            if (activeEmployee is null)
+            {
+                return ApiHelperResponse.Failed<SupervisorReviewResponseDto>("Only active employees can be reviewed.");
+            }
+
             var entries = await entryRepository
                 .GetEntriesByMonthAsync(employeeId, year, month);
 
             var comments = await submissionRepository.GetCommentsBySubmissionAsync(submissionId);
+            var holidays = await appDbContext.TimesheetHolidays
+                .AsNoTracking()
+                .Where(h => h.HolidayDate.Year == year && !h.IsDeleted)
+                .ToListAsync(cancellationToken);
+            status = TimesheetMonthlyApproval.GetEffectiveStatus(
+                status,
+                year,
+                month,
+                entries,
+                holidays,
+                comments);
 
             // Build monthly day cells
             var days = entries
@@ -600,9 +696,97 @@ public class SupervisorApprovalReportDto
     public List<ApprovalHistoryItemDto> ApprovalHistory { get; set; } = new();
 }
 
+// ── Supervisor: Timesheet Notifications ───────────────────────────────────────
 
+public class GetSupervisorNotificationsQuery : IRequest<ApiResponse<SupervisorTimesheetNotificationsDto>>
+{
+    public class Handler(
+        IApplicationDbContext appDbContext,
+        ICurrentUserService currentUserService)
+        : IRequestHandler<GetSupervisorNotificationsQuery, ApiResponse<SupervisorTimesheetNotificationsDto>>
+    {
+        public async Task<ApiResponse<SupervisorTimesheetNotificationsDto>> Handle(
+            GetSupervisorNotificationsQuery request,
+            CancellationToken cancellationToken)
+        {
+            var supervisorEmail = currentUserService.Email;
+            if (string.IsNullOrWhiteSpace(supervisorEmail))
+            {
+                return ApiHelperResponse.Failed<SupervisorTimesheetNotificationsDto>("Sesi Anda telah kedaluwarsa. Silakan login kembali.");
+            }
 
+            var roles = await appDbContext.Roles.AsNoTracking().ToListAsync(cancellationToken);
+            var supervisorRole = roles.FirstOrDefault(r => string.Equals(r.Name, "Supervisor", StringComparison.OrdinalIgnoreCase));
+            if (supervisorRole is null)
+            {
+                return ApiHelperResponse.Failed<SupervisorTimesheetNotificationsDto>("Roles configuration tidak valid.");
+            }
 
+            var supervisor = await appDbContext.Employee
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    e => e.EmployeeEmail == supervisorEmail && e.IsActive && !e.IsDeleted,
+                    cancellationToken);
+
+            if (supervisor is null)
+            {
+                return ApiHelperResponse.Failed<SupervisorTimesheetNotificationsDto>("Akun Supervisor tidak ditemukan.");
+            }
+
+            if (supervisor.RoleId != supervisorRole.Id)
+            {
+                return ApiHelperResponse.Failed<SupervisorTimesheetNotificationsDto>("Akses Ditolak. Halaman ini hanya untuk Supervisor.");
+            }
+
+            var rows = await appDbContext.Notifications
+                .AsNoTracking()
+                .Where(n => n.RecipientEmployeeId == supervisor.Id && n.Module == "TIMESHEET" && !n.IsDeleted)
+                .OrderByDescending(n => n.CreatedUtcDate)
+                .Take(30)
+                .ToListAsync(cancellationToken);
+
+            var nowWib = DateTime.UtcNow.AddHours(7);
+            var items = rows.Select(n => new TimesheetNotificationItemDto
+            {
+                Id = n.Id,
+                NotificationKey = n.Id.ToString(CultureInfo.InvariantCulture),
+                Module = n.Module,
+                Type = n.Type,
+                SubmissionId = n.ReferenceId ?? 0,
+                EmployeeId = n.SenderEmployeeId ?? 0,
+                EmployeeName = n.Title,
+                SubmittedDate = n.CreatedUtcDate.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                RelativeTime = FormatRelativeTime(nowWib, n.CreatedUtcDate),
+                Title = n.Title,
+                Message = n.Message,
+                ReviewUrl = string.IsNullOrWhiteSpace(n.ActionUrl) ? "/Timesheet/Supervisor/Report" : n.ActionUrl,
+                Status = "Waiting for Approval",
+                IsRead = n.IsRead,
+                ReadDate = n.ReadDate?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                EmailSent = n.EmailSent
+            }).ToList();
+
+            return ApiHelperResponse.Success(
+                "Timesheet notifications retrieved successfully.",
+                new SupervisorTimesheetNotificationsDto
+                {
+                    TotalPending = items.Count,
+                    UnreadCount = items.Count(x => !x.IsRead),
+                    Notifications = items
+                });
+        }
+
+        private static string FormatRelativeTime(DateTime nowWib, DateTime createdDate)
+        {
+            var diff = nowWib - createdDate;
+            if (diff.TotalMinutes < 1) return "Just now";
+            if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes}m ago";
+            if (diff.TotalHours < 24) return $"{(int)diff.TotalHours}h ago";
+            if (diff.TotalDays < 7) return $"{(int)diff.TotalDays}d ago";
+            return createdDate.ToString("dd MMM", CultureInfo.InvariantCulture);
+        }
+    }
+}
 
 
 

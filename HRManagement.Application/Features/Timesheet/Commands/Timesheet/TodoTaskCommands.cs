@@ -24,7 +24,7 @@ public class CreateTodoTaskCommand(CreateTodoTaskRequestDto requestDto)
             CreateTodoTaskCommand command,
             CancellationToken cancellationToken)
         {
-            var employeeId = currentUserService.UserId;
+            var employeeId = currentUserService.EmployeeId;
             var actionerId = (int)employeeId;
             var dto = command.RequestDto;
  
@@ -37,6 +37,7 @@ public class CreateTodoTaskCommand(CreateTodoTaskRequestDto requestDto)
  
             var task = new TodoTask(employeeId, dto.TaskName, dueDate, dto.Priority, actionerId);
             await todoRepository.AddAsync(task);
+            await todoRepository.SaveChangesAsync();
  
             return ApiHelperResponse.Success("To-do task created successfully.", "Success");
         }
@@ -63,7 +64,7 @@ public class UpdateTodoTaskCommand(int taskId, UpdateTodoTaskRequestDto requestD
             UpdateTodoTaskCommand command,
             CancellationToken cancellationToken)
         {
-            var employeeId = currentUserService.UserId;
+            var employeeId = currentUserService.EmployeeId;
             var dto = command.RequestDto;
  
             var task = await todoRepository.GetByIdAsync(command.TaskId);
@@ -86,6 +87,7 @@ public class UpdateTodoTaskCommand(int taskId, UpdateTodoTaskRequestDto requestD
  
             task.UpdateDetails(dto.TaskName, dueDate, dto.Priority, (int)employeeId);
             await todoRepository.UpdateAsync(task);
+            await todoRepository.SaveChangesAsync();
  
             return ApiHelperResponse.Success("Task updated successfully.", "Success");
         }
@@ -110,7 +112,7 @@ public class ToggleTodoTaskCommand(int taskId) : IRequest<ApiResponse<string>>
             ToggleTodoTaskCommand command,
             CancellationToken cancellationToken)
         {
-            var employeeId = currentUserService.UserId;
+            var employeeId = currentUserService.EmployeeId;
  
             var task = await todoRepository.GetByIdAsync(command.TaskId);
             if (task == null)
@@ -125,6 +127,7 @@ public class ToggleTodoTaskCommand(int taskId) : IRequest<ApiResponse<string>>
  
             task.ToggleCompleted((int)employeeId);
             await todoRepository.UpdateAsync(task);
+            await todoRepository.SaveChangesAsync();
  
             return ApiHelperResponse.Success("Task status updated.", "Success");
         }
@@ -149,7 +152,7 @@ public class DeleteTodoTaskCommand(int taskId) : IRequest<ApiResponse<string>>
             DeleteTodoTaskCommand command,
             CancellationToken cancellationToken)
         {
-            var employeeId = currentUserService.UserId;
+            var employeeId = currentUserService.EmployeeId;
  
             var task = await todoRepository.GetByIdAsync(command.TaskId);
             if (task == null)
@@ -163,12 +166,11 @@ public class DeleteTodoTaskCommand(int taskId) : IRequest<ApiResponse<string>>
             }
  
             await todoRepository.DeleteAsync(task);
+            await todoRepository.SaveChangesAsync();
  
             return ApiHelperResponse.Success("Task deleted successfully.", "Success");
         }
     }
 }
-
-
 
 

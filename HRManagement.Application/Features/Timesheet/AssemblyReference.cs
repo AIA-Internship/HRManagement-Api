@@ -1,8 +1,5 @@
-using HRManagement.Domain.Interfaces;
-namespace HRManagement.Application
-{
-    public sealed record AssemblyReference;
-}
+namespace HRManagement.Application.Features.Timesheet;
 
+public sealed record AssemblyReference;
 
 

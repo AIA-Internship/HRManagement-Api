@@ -14,7 +14,12 @@ body {
     color: var(--text-dark);
 }
 
-.dashboard-wrapper { 
+/* 
+   IMPORTANT FIX FOR BOTTOM GAP:
+   The app-main container in the layout might be stretching.
+   We force the dashboard area to only take necessary height.
+*/
+.dashboard-wrapper {
     padding: 30px 45px 0 45px !important; 
     max-width: 1600px;
     margin: 0 auto;
@@ -68,7 +73,10 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    padding: 0.75rem 2.25rem;
+    min-height: 50px;
     border-bottom: 1px solid var(--border-color);
+    background: transparent;
 }
 .card-title-aia {
     font-size: 1.25rem;
@@ -130,7 +138,31 @@ body {
     font-weight: 800;
     color: var(--text-dark);
     text-align: center;
+}
+
+.table-custom td {
+    padding: 1.25rem 1.5rem;
     border-bottom: 1px solid var(--border-color);
+    color: var(--text-gray-800);
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+.table-custom td:first-child, .table-custom th:first-child {
+    text-align: left;
+    padding-left: 2.25rem;
+    font-weight: 700;
+}
+
+/* --- BUTTONS --- */
+.btn-primary-red {
+    background-color: var(--brand-red);
+    color: white !important;
+    border: none;
+    padding: 10px 24px;
+    border-radius: 0.475rem;
+    font-weight: 600;
 }
 .breakdown-table td:first-child { 
     text-align: left; padding-left: 35px; 

@@ -25,8 +25,8 @@ public class SaveDailyTimesheetCommand(SaveDailyTimesheetRequestDto requestDto)
             SaveDailyTimesheetCommand command,
             CancellationToken cancellationToken)
         {
-            var employeeId = currentUserService.UserId;
-            var actionerId = (int)employeeId;
+            var employeeId = currentUserService.EmployeeId;
+            var actionerId = currentUserService.UserId;
             var dto = command.RequestDto;
             var entryDate = DateOnly.ParseExact(dto.Date, "yyyy-MM-dd");
             var dayType = dto.DayType.ToLower();
@@ -74,7 +74,6 @@ public class SaveDailyTimesheetCommand(SaveDailyTimesheetRequestDto requestDto)
         }
     }
 }
-
 
 
 

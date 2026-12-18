@@ -72,6 +72,16 @@ public class TimesheetSubmission : BaseTable
         MarkAsModified(actionerId);
     }
 
+    public void KeepWaitingForApproval(int actionerId)
+    {
+        Status = 0;
+        RevisionNote = null;
+        ReviewedDate = null;
+        ReviewedBy = null;
+
+        MarkAsModified(actionerId);
+    }
+
     public void GiveRevision(int supervisorId, string revisionNote, int actionerId)
     {
         Status = 2;
@@ -82,6 +92,5 @@ public class TimesheetSubmission : BaseTable
         MarkAsModified(actionerId);
     }
 }
-
 
 

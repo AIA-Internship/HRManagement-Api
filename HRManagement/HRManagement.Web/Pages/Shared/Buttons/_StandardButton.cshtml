@@ -1,21 +1,24 @@
-@using Microsoft.AspNetCore.Routing
-@model dynamic
 @{
     /*
      * DYNAMIC STANDARD BUTTON COMPONENT (V1.4 - Specialized Edition)
      */
     var dict = new RouteValueDictionary(Model);
+     string GetValue(string key, string fallback) =>
+         dict.TryGetValue(key, out var value) ? value?.ToString() ?? fallback : fallback;
     
-    string type = dict.ContainsKey("Type") ? (dict["Type"]?.ToString() ?? "primary") : "primary";
-    string title = dict.ContainsKey("Title") ? (dict["Title"]?.ToString() ?? "") : "";
-    string icon = dict.ContainsKey("Icon") ? (dict["Icon"]?.ToString() ?? "") : "";
-    string id = dict.ContainsKey("Id") ? (dict["Id"]?.ToString() ?? "") : "";
-    string onClick = dict.ContainsKey("OnClick") ? (dict["OnClick"]?.ToString() ?? "") : "";
-    string extraClass = dict.ContainsKey("Class") ? (dict["Class"]?.ToString() ?? "") : "";
+     string type = GetValue("Type", "primary");
+     string title = GetValue("Title", "");
+     string icon = GetValue("Icon", "");
+     string id = GetValue("Id", "");
+     string onClick = GetValue("OnClick", "");
+     string extraClass = GetValue("Class", "");
 
-    // Filter out known keys to get extra attributes
+    // 1. Get the extra attributes
     var knownKeys = new[] { "Type", "Title", "Icon", "Id", "OnClick", "Class" };
     var extraAttrs = dict.Where(kv => !knownKeys.Contains(kv.Key));
+
+    // 2. Build the exact HTML string here in C# land
+    var extraAttrString = string.Join(" ", extraAttrs.Select(attr => $"{attr.Key.Replace("_", "-")}=\"{attr.Value}\""));
 
     string cssClass = type switch {
         "primary" => "btn-standard-primary",
@@ -26,10 +29,7 @@
     } + " " + extraClass;
 }
 
-<button id="@id" class="@cssClass" onclick="@onClick" type="button" title="@title"
-    @foreach(var attr in extraAttrs) {
-        @:@attr.Key.Replace("_", "-")="@attr.Value"
-    }>
+<button id="@id" class="@cssClass" onclick="@onClick" type="button" title="@title" @Html.Raw(extraAttrString)>
     @if (!string.IsNullOrEmpty(icon)) {
         var iconClass = icon.StartsWith("bi-") ? icon : "bi-" + icon;
         <i class="bi @iconClass @(string.IsNullOrEmpty(title) ? "" : "me-2")"></i>

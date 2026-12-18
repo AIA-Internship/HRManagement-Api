@@ -7,8 +7,8 @@ const REVIEW_MONTHS = ["January","February","March","April","May","June","July",
 let currentDayComments = {}; // map of date -> comment
 
 async function initReviewPage() {
-    const urlParams = new URLSearchParams(window.location.search);
-    const submissionId = urlParams.get('id');
+const urlParams = new URLSearchParams(window.location.search);
+const submissionId = urlParams.get('id');
     const employeeId   = urlParams.get('employeeId');
     const month        = urlParams.get('month');
     const year         = urlParams.get('year');
@@ -22,13 +22,13 @@ async function initReviewPage() {
         window.location.href = '/Timesheet/Supervisor/Dashboard';
         return;
     }
-
+    
     try {
         const data = await reviewFetchAPI(endpoint);
-        if (!data) return;
+    if (!data) return;
 
         window.currentReviewData = data;
-        
+    
         // Load existing day comments from DB if present
         if (data.dayComments) {
             data.dayComments.forEach(c => {
@@ -43,27 +43,27 @@ async function initReviewPage() {
                 }
             });
         }
-
+    
         renderReviewHeader(data);
         renderReviewTable(data.days || []);
     } catch (err) {
         console.error("Review Page Init Error:", err);
     }
 }
-
+    
 // ── Header ───────────────────────────────────────────────────────────────────
 function renderReviewHeader(data) {
     const nameEl   = document.getElementById('employee_name');
     const periodEl = document.getElementById('review_period_label');
-
+    
     if (nameEl)   nameEl.innerText   = data.employeeName || '—';
-
+    
     const picker = $('#review_period_picker');
     if (picker.length) {
         // Set initial dates based on the loaded month/year
         const startDate = moment(new Date(data.year, (data.month || 1) - 1, 1));
         const endDate = moment(new Date(data.year, data.month || 1, 0));
-        
+
         picker.daterangepicker({
             startDate: startDate,
             endDate: endDate,
@@ -203,7 +203,7 @@ function renderReviewTable(days) {
                             ${cbDisabled ? 'disabled' : ''}
                             onchange="onDayCbChange(this)">
                     </div>`}
-                </td>
+            </td>
                 <td>${statusTag}</td>
                 <td>${dayName}</td>
                 <td>${dateNum}-${monShort}</td>
@@ -214,7 +214,7 @@ function renderReviewTable(days) {
                 <td class="multi-line-cell">${locHtml}</td>
                 <td class="text-center">
                     ${iconHtml}
-                </td>
+            </td>
             </tr>
         `;
     });
@@ -236,7 +236,7 @@ async function promptRemark(date) {
             case 2:  return "nd";
             case 3:  return "rd";
             default: return "th";
-        }
+}
     };
     const monthName = dateObj.toLocaleDateString('en-US', { month: 'long' });
     const year = dateObj.getFullYear();
@@ -309,7 +309,7 @@ function syncSelectAll() {
     const allChecked = all.length > 0 && [...all].every(cb => cb.checked);
     const masterCb  = document.getElementById('select_all_cb');
     if (masterCb) masterCb.checked = allChecked;
-}
+    }
 
 // ── Submission ────────────────────────────────────────────────────────────────
 async function submitReview() {
@@ -330,17 +330,17 @@ async function submitReview() {
 
         const remark = currentDayComments[d.date];
         const cb = document.querySelector(`.day-cb[data-date="${d.date}"]`);
-        
+
         if (remark && remark !== '[APPROVED]') {
             // Revision
             reviewedDays.push({ date: d.date, comment: remark });
-        } else if (cb && cb.checked) {
+        } else if (remark === '[APPROVED]' || cb?.checked) {
             // Approved
             reviewedDays.push({ date: d.date, comment: '[APPROVED]' });
         } else {
             // Missing decision
             hasUnreviewed = true;
-        }
+}
     });
 
     if (hasUnreviewed) {
@@ -374,14 +374,21 @@ async function submitReview() {
 
     const res = await reviewFetchAPI('timesheet/supervisor/review/submit', 'POST', payload);
     if (res) {
-        await Swal.fire('Success', 'Review submitted successfully.', 'success');
+        const message = typeof res === 'string'
+            ? res
+            : 'Review submitted successfully.';
+        await Swal.fire('Success', message, 'success');
         window.location.href = '/Timesheet/Supervisor/Report';
     }
 }
 
 // ── API Helper ────────────────────────────────────────────────────────────────
 async function reviewFetchAPI(endpoint, method = 'GET', body = null) {
-    const token = localStorage.getItem('aia_jwt_token');
+    const token = window.aiaAuth?.get()?.token || localStorage.getItem('aia_jwt_token');
+    if (!token) {
+        if (typeof Swal !== 'undefined') Swal.fire('Session expired', 'Please sign in again.', 'error');
+        return null;
+    }
     const opts = {
         method,
         cache: 'no-store',
@@ -392,19 +399,17 @@ async function reviewFetchAPI(endpoint, method = 'GET', body = null) {
     };
     if (body) opts.body = JSON.stringify(body);
 
-    const r = await fetch(`https://localhost:7089/api/${endpoint}`, opts);
-    if (!r.ok) {
-        const err = await r.json().catch(() => ({}));
-        if (typeof Swal !== 'undefined') Swal.fire('Error', err.message || err.Message || 'Operation failed', 'error');
+    const baseUrl = (window.timesheetApiBaseUrl || 'https://localhost:7089').replace(/\/+$/, '');
+    const response = await fetch(`${baseUrl}/api/${endpoint}`, opts);
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.isError || result?.IsError) {
+        const message = result?.statusMessage || result?.StatusMessage
+            || result?.message || result?.Message || `Operation failed (${response.status}).`;
+        if (typeof Swal !== 'undefined') Swal.fire('Error', message, 'error');
         return null;
     }
-    const json = await r.json();
-    if (json && (json.success === false || json.Success === false)) {
-        if (typeof Swal !== 'undefined') Swal.fire('Error', json.message || json.Message || 'Operation failed', 'error');
-        return null;
+    return result?.content || result?.Content || result?.data || result?.Data || result;
     }
-    return json.content || json.data || json;
-}
 
 function escapeHtml(unsafe) {
     if (!unsafe) return '';
@@ -417,5 +422,7 @@ function escapeHtml(unsafe) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    initReviewPage();
+    if(document.getElementById('review_tbody')) {
+        initReviewPage();
+    }
 });

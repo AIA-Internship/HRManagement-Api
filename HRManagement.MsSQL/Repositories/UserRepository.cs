@@ -1,4 +1,4 @@
-using HRManagement.Domain.Interfaces;
+﻿using HRManagement.Domain.Interfaces;
 using HRManagement.Domain.Models.Tables;
 using HRManagement.MsSQL.Base;
 
@@ -16,7 +16,7 @@ public class UserRepository : BaseRepository<Users>, IUserRepository
 
         var user = await _dbContext
             .Include(u => u.Role) 
-            .ThenInclude(r => r.RolePermission) 
+            .ThenInclude(r => r.RolePermissions) 
             .ThenInclude(rp => rp.Permission)
             .AsNoTracking()
             .Where(u => u.EmployeeEmail.ToLower() == email.ToLower() && !u.IsDeleted)
@@ -37,4 +37,3 @@ public class UserRepository : BaseRepository<Users>, IUserRepository
         return result != null ? true : false;
     }
 }
-

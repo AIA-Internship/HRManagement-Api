@@ -1,9 +1,11 @@
 @page "/Timesheet/Employee/ReportDetail"
 @using HRManagement.Web.Pages.Modules.Timesheet
 @using HRManagement.Web.Models.Shared
+@inject IConfiguration Configuration
 @model HRManagement.Web.Pages.Modules.Timesheet.ReportModel
 @{
     ViewData["Title"] = "Complete Monthly Timesheet";
+    var apiBaseUrl = (Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7089").TrimEnd('/');
 }
 
 @section Styles {
@@ -160,29 +162,38 @@
 
 @section Scripts {
     <script>
+        window.timesheetApiBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(apiBaseUrl));
+    </script>
+    <script src="~/apps/modules/timesheet/js/timesheet-management.js" asp-append-version="true"></script>
+    <script src="~/apps/modules/timesheet/js/timesheet-export.js" asp-append-version="true"></script>
+    <script>
         const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+        // Store year/month/targetEmployeeId so the export button can use them
+        let reportYear, reportMonth, reportTargetEmployeeId;
 
         async function initReport() {
             // Get year and month from URL or use current
             const urlParams = new URLSearchParams(window.location.search);
-            let year = parseInt(urlParams.get('year'));
-            let month = parseInt(urlParams.get('month'));
-            const targetEmployeeId = urlParams.get('targetEmployeeId');
+            reportYear = parseInt(urlParams.get('year'));
+            reportMonth = parseInt(urlParams.get('month'));
+            reportTargetEmployeeId = urlParams.get('targetEmployeeId');
+            const targetEmployeeId = reportTargetEmployeeId;
 
             const now = new Date();
-            if (!year || isNaN(year)) year = now.getFullYear();
-            if (!month || isNaN(month)) month = now.getMonth() + 1;
+            if (!reportYear || isNaN(reportYear)) reportYear = now.getFullYear();
+            if (!reportMonth || isNaN(reportMonth)) reportMonth = now.getMonth() + 1;
 
-            document.getElementById('page_main_title').innerText = `${MONTHS[month-1]} ${year} Timesheet`;
+            document.getElementById('page_main_title').innerText = `${MONTHS[reportMonth-1]} ${reportYear} Timesheet`;
 
-            const token = localStorage.getItem('aia_jwt_token');
+            const token = window.aiaAuth?.get()?.token;
             if (!token) {
                 window.location.href = '/Account/Login';
                 return;
             }
 
             try {
-                let url = `https://localhost:7089/api/timesheet/report?year=${year}&month=${month}`;
+                let url = `${window.timesheetApiBaseUrl}/api/timesheet/report?year=${reportYear}&month=${reportMonth}`;
                 if (targetEmployeeId) url += `&targetEmployeeId=${targetEmployeeId}`;
 
                 const res = await fetch(url, {
@@ -190,8 +201,7 @@
                 });
 
                 if (res.status === 401) {
-                    localStorage.removeItem('aia_jwt_token');
-                    window.location.href = '/Account/Login';
+                    window.aiaAuth?.signOut();
                     return;
                 }
 
@@ -265,12 +275,11 @@
             }
 
             const exportBtn = document.getElementById('btn_export');
-            // Enable export only if approved and has data
+            // Enable export if approved and has data
             if (data.submissionStatus === 'Approved' && data.grandTotalMinutes > 0) {
                 exportBtn.disabled = false;
                 exportBtn.onclick = () => {
-                    // Export logic goes here if implemented
-                    alert("Exporting Timesheet to PDF...");
+                    exportTimesheet(reportYear, reportMonth, reportTargetEmployeeId);
                 };
             } else {
                 exportBtn.disabled = true;

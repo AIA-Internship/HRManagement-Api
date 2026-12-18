@@ -1,4 +1,4 @@
-namespace HRManagement.Domain.Models.Config
+﻿namespace HRManagement.Domain.Models.Config
 {
     public class AppSetting
     {
@@ -52,4 +52,3 @@ namespace HRManagement.Domain.Models.Config
         public string? ContainerName { get; set; }
     }
 }
-

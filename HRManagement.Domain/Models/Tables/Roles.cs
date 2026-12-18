@@ -13,7 +13,7 @@ public class Roles
     public DateTime ModifiedUtcDate { get; private set; }
 
     public virtual ICollection<Users> Users { get; set; } = new List<Users>();
-    public ICollection<RolePermission> RolePermission { get; set; } = new List<RolePermission>();
+    public ICollection<RolePermission> RolePermissions { get; set; } = new List<RolePermission>();
 
     public virtual Users? Actioner { get; set; } = null!;
 

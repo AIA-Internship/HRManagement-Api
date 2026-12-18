@@ -86,7 +86,7 @@ internal sealed class LoginQueryHandler(
                 new Claim("RoleId", user.RoleId.ToString())
             };
 
-        foreach (var permission in user.Role.RolePermission)
+        foreach (var permission in user.Role.RolePermissions)
         {
             claims.Add(new Claim("Permission", permission.Permission.Name));
         }

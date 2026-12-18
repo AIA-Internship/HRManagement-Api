@@ -20,7 +20,7 @@ public class GetTodoTasksQuery : IRequest<ApiResponse<List<TodoTaskResponseDto>>
             GetTodoTasksQuery request,
             CancellationToken cancellationToken)
         {
-            var employeeId = currentUserService.UserId;
+            var employeeId = currentUserService.EmployeeId;
             var tasks = await todoRepository.GetTodoTasksByEmployeeAsync(employeeId);
 
             var result = tasks.Select(t => new TodoTaskResponseDto
@@ -36,7 +36,6 @@ public class GetTodoTasksQuery : IRequest<ApiResponse<List<TodoTaskResponseDto>>
         }
     }
 }
-
 
 
 

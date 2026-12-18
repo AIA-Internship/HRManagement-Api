@@ -1,5 +1,6 @@
 @page "/Timesheet/Employee/Entry"
 @model HRManagement.Web.Pages.Modules.Timesheet.EntryModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     ViewData["Title"] = "Daily Entry";
 }
@@ -24,10 +25,10 @@
                     <div class='d-flex align-items-center gap-3'>
                         <span class='text-muted fw-bold fs-8 text-uppercase' style='letter-spacing:0.5px;'>Day Type</span>
                         <div class='d-flex align-items-center p-1 bg-white shadow-sm' style='border-radius:12px; border:1.5px solid #E1E3EA;'>
-                            <div id='pill_working' class='day-type-pill active' onclick='window.selectDayTypeToggle(""working"")' data-value='working' style='user-select:none; cursor:pointer; padding:8px 16px; border-radius:10px; font-weight:800; font-size:0.95rem; color:#181C32; background-color:#F1F4F9; transition:0.2s;'>
+                            <div id='pill_working' class='day-type-pill active' data-value='working' style='user-select:none; cursor:pointer; padding:8px 16px; border-radius:10px; font-weight:800; font-size:0.95rem; color:#181C32; background-color:#F1F4F9; transition:0.2s;'>
                                 <i class='bi bi-briefcase-fill me-2'></i>Workday
                             </div>
-                            <div id='pill_off' class='day-type-pill' onclick='window.selectDayTypeToggle(""off"")' data-value='off' style='user-select:none; cursor:pointer; padding:8px 20px; border-radius:10px; font-weight:800; font-size:0.95rem; color:#A1A5B7; background-color:transparent; transition:0.2s;'>
+                            <div id='pill_off' class='day-type-pill' data-value='off' style='user-select:none; cursor:pointer; padding:8px 20px; border-radius:10px; font-weight:800; font-size:0.95rem; color:#A1A5B7; background-color:transparent; transition:0.2s;'>
                                 <i class='bi bi-calendar-x-fill me-2'></i>Off
                             </div>
                             <input type='hidden' id='day_type_select' value='working'>
@@ -145,7 +146,7 @@
                         </div>
                     </div>
                     <div class="d-flex gap-4">
-                        <button class="btn-standard-ghost" onclick="window.location.href='/Timesheet/Employee/Dashboard'">
+                        <button class="btn-standard-ghost" onclick="returnToEmployeeTimesheetPreviousPage()">
                             Discard
                         </button>
                         <button class="btn-standard-primary" onclick="saveDailyTimesheet()">
@@ -162,21 +163,24 @@
 
 
 @section Scripts {
+    <script>
+        window.timesheetApiBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize((Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7089").TrimEnd('/')));
+    </script>
     <script src="~/apps/modules/timesheet/js/timesheet-management.js" asp-append-version="true"></script>
     <script>
-        // Variable to hold working rows so they aren't lost when toggling
-        let stashedWorkingRows = "";
+        // Keep working row DOM nodes intact when switching between workday and day off.
+        let stashedWorkingNodes = [];
 
-        // Function to handle the custom dropdown selection
         window.selectDayTypeToggle = function(val) {
             try {
+                const normalized = val === 'off' ? 'off' : 'working';
                 const hiddenInput = document.getElementById('day_type_select');
-                if (hiddenInput) hiddenInput.value = val;
+                if (hiddenInput) hiddenInput.value = normalized;
 
                 const pillWorking = document.getElementById('pill_working');
                 const pillOff = document.getElementById('pill_off');
 
-                if (val === 'working') {
+                if (normalized === 'working') {
                     if (pillWorking) {
                         pillWorking.classList.add('active');
                         pillWorking.style.backgroundColor = '#F1F4F9';
@@ -202,63 +206,86 @@
 
                 const tbody = document.getElementById('log_entry_tbody');
                 const tfoot = document.querySelector('.daily-master-table tfoot');
-                
+                const totalHoursEl = document.getElementById('total_log_hours');
+
                 if (!tbody) return;
 
-                if (val === 'working') {
+                if (normalized === 'working') {
                     if (tfoot) tfoot.style.display = '';
 
-                    if (stashedWorkingRows) {
-                        tbody.innerHTML = stashedWorkingRows;
-                    } else {
-                        const offRows = tbody.querySelectorAll('.mock-off-row');
-                        offRows.forEach(r => r.remove());
+                    tbody.querySelectorAll('.mock-off-row').forEach(r => r.remove());
 
-                        if (tbody.children.length === 0 && typeof window.addNewLogEntry === 'function') {
-                            window.addNewLogEntry();
-                        } else if (tbody.children.length === 0 && typeof addNewLogEntry === 'function') {
-                            addNewLogEntry();
+                    if (stashedWorkingNodes.length > 0) {
+                        tbody.replaceChildren(...stashedWorkingNodes);
+                        stashedWorkingNodes = [];
+                    } else {
+                        const remainingWorkingRows = Array.from(tbody.children)
+                            .filter(el => el.tagName === 'TR' && !el.classList.contains('mock-off-row'));
+                        if (remainingWorkingRows.length === 0) {
+                            if (typeof window.addNewLogEntry === 'function') {
+                                window.addNewLogEntry();
+                            } else if (typeof addNewLogEntry === 'function') {
+                                addNewLogEntry();
+                            }
                         }
                     }
-                } else if (val === 'off') {
+
+                    if (typeof calculateTotalLogHours === 'function') {
+                        calculateTotalLogHours();
+                    }
+                } else {
                     if (tfoot) tfoot.style.display = 'none';
 
-                    const currentRows = tbody.querySelectorAll('tr:not(.mock-off-row)');
-                    if (currentRows.length > 0) {
-                        stashedWorkingRows = tbody.innerHTML;
+                    const alreadyOff = Array.from(tbody.children)
+                        .some(el => el.tagName === 'TR' && el.classList.contains('mock-off-row'));
+
+                    if (!alreadyOff) {
+                        const currentWorkingRows = Array.from(tbody.children)
+                            .filter(el => el.tagName === 'TR' && !el.classList.contains('mock-off-row'));
+
+                        if (currentWorkingRows.length > 0) {
+                            currentWorkingRows.forEach(row => row.remove());
+                            stashedWorkingNodes = currentWorkingRows;
+                        }
+
+                        tbody.innerHTML = `
+                            <tr class="align-middle mock-off-row">
+                                <td colspan="7" class="p-0 position-relative" style="background-color: #f9f9f9;">
+                                    <!-- Text overlay -->
+                                    <div class="position-absolute w-100 h-100 d-flex align-items-center justify-content-center" style="top:0; left:0; z-index:10; background: rgba(249,249,249,0.7); backdrop-filter: blur(1px);">
+                                        <span class="fs-2 fw-bolder text-gray-600" style="letter-spacing: -0.5px;">Day Off : No Activities required today</span>
+                                    </div>
+                                    <!-- Fake disabled row -->
+                                    <table class="w-100 m-0" style="opacity: 0.35; pointer-events: none; border: none; table-layout: fixed;">
+                                        <tr>
+                                            <td class="p-4 text-center" style="width: 110px; border-bottom: none;"><div class="entry-input text-center text-gray-400 mx-auto" style="width: 70px;">00 <span class="ms-1">h</span></div></td>
+                                            <td class="p-4" style="width: 180px; border-bottom: none;"><div class="entry-input d-flex justify-content-between align-items-center px-3"><span class="text-gray-400">Select Project</span><i class="bi bi-chevron-down text-gray-400"></i></div></td>
+                                            <td class="p-4" style="width: 120px; border-bottom: none;"><input type="text" class="entry-input bg-transparent" disabled></td>
+                                            <td class="p-4" style="border-bottom: none;"><input type="text" class="entry-input bg-transparent px-3" placeholder="Describe what you do...." disabled></td>
+                                            <td class="p-4" style="width: 150px; border-bottom: none;"><input type="text" class="entry-input bg-transparent" disabled></td>
+                                            <td class="p-4" style="width: 140px; border-bottom: none;"><div class="entry-input d-flex justify-content-between align-items-center px-3"><span class="text-gray-400">Location</span><i class="bi bi-chevron-down text-gray-400"></i></div></td>
+                                            <td class="p-4 text-center" style="width: 60px; border-bottom: none;"><i class="bi bi-trash text-danger" style="font-size:1.2rem;"></i></td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                        `;
                     }
 
-                    tbody.innerHTML = `
-                        <tr class="align-middle mock-off-row">
-                            <td colspan="7" class="p-0 position-relative" style="background-color: #f9f9f9;">
-                                <!-- Text overlay -->
-                                <div class="position-absolute w-100 h-100 d-flex align-items-center justify-content-center" style="top:0; left:0; z-index:10; background: rgba(249,249,249,0.7); backdrop-filter: blur(1px);">
-                                    <span class="fs-2 fw-bolder text-gray-600" style="letter-spacing: -0.5px;">Day Off : No Activities required today</span>
-                                </div>
-                                <!-- Fake disabled row -->
-                                <table class="w-100 m-0" style="opacity: 0.35; pointer-events: none; border: none; table-layout: fixed;">
-                                    <tr>
-                                        <td class="p-4 text-center" style="width: 110px; border-bottom: none;"><div class="entry-input text-center text-gray-400 mx-auto" style="width: 70px;">00 <span class="ms-1">h</span></div></td>
-                                        <td class="p-4" style="width: 180px; border-bottom: none;"><div class="entry-input d-flex justify-content-between align-items-center px-3"><span class="text-gray-400">Select Project</span><i class="bi bi-chevron-down text-gray-400"></i></div></td>
-                                        <td class="p-4" style="width: 120px; border-bottom: none;"><input type="text" class="entry-input bg-transparent" disabled></td>
-                                        <td class="p-4" style="border-bottom: none;"><input type="text" class="entry-input bg-transparent px-3" placeholder="Describe what you do...." disabled></td>
-                                        <td class="p-4" style="width: 150px; border-bottom: none;"><input type="text" class="entry-input bg-transparent" disabled></td>
-                                        <td class="p-4" style="width: 140px; border-bottom: none;"><div class="entry-input d-flex justify-content-between align-items-center px-3"><span class="text-gray-400">Location</span><i class="bi bi-chevron-down text-gray-400"></i></div></td>
-                                        <td class="p-4 text-center" style="width: 60px; border-bottom: none;"><i class="bi bi-trash text-danger" style="font-size:1.2rem;"></i></td>
-                                    </tr>
-                                </table>
-                            </td>
-                        </tr>
-                    `;
+                    if (totalHoursEl) {
+                        totalHoursEl.textContent = '00h 00m';
+                    }
                 }
             } catch (e) {
                 console.error('Error toggling day type:', e);
             }
         };
 
-        // Pill click handlers — run immediately (scripts load after DOM is parsed in this layout)
+        // Pill click handlers — single clean binding guarded against duplicate attachment
         function bindPills() {
             document.querySelectorAll('.day-type-pill').forEach(pill => {
+                if (pill.dataset.bound === '1') return;
+                pill.dataset.bound = '1';
                 pill.addEventListener('click', function(e) {
                     e.preventDefault();
                     window.selectDayTypeToggle(this.getAttribute('data-value'));
@@ -272,4 +299,3 @@
         }
     </script>
 }
-

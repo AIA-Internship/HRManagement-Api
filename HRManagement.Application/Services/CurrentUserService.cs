@@ -16,7 +16,10 @@ public class CurrentUserService : ICurrentUserService
     
     public string? Email => _httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.Email)?.Value;
     
-    public string? Role => _httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.Role)?.Value;
+    public string? Role =>
+        _httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.Role)?.Value
+        ?? _httpContextAccessor.HttpContext?.User.FindFirst("role")?.Value
+        ?? _httpContextAccessor.HttpContext?.User.FindFirst("roles")?.Value;
 
     public int UserId
     {
@@ -32,5 +35,13 @@ public class CurrentUserService : ICurrentUserService
             return 0;
         }
     }
-}
 
+    public int EmployeeId
+    {
+        get
+        {
+            var employeeIdClaim = _httpContextAccessor.HttpContext?.User.FindFirst("EmployeeId")?.Value;
+            return int.TryParse(employeeIdClaim, out var employeeId) ? employeeId : UserId;
+        }
+    }
+}

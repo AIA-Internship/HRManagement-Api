@@ -24,7 +24,7 @@ public class GetEmployeeDashboardQuery : IRequest<ApiResponse<DashboardResponseD
             GetEmployeeDashboardQuery request,
             CancellationToken cancellationToken)
         {
-            var employeeId = currentUserService.UserId;
+            var employeeId = currentUserService.EmployeeId;
             var today = DateTime.UtcNow.AddHours(7);
             var year = today.Year;
             var month = today.Month;
@@ -150,7 +150,6 @@ public class GetEmployeeDashboardQuery : IRequest<ApiResponse<DashboardResponseD
         }
     }
 }
-
 
 
 

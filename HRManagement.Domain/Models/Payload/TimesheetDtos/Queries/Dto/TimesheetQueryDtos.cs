@@ -1,5 +1,7 @@
 namespace HRManagement.Domain.Models.Payload.TimesheetDtos.Queries.Dto;
 
+public sealed record InternLookupDto(int EmployeeId, string EmployeeName);
+
 // ── Projects ──────────────────────────────────────────────────────────────────
 
 public class ProjectDto
@@ -51,6 +53,7 @@ public class DailyTimesheetResponseDto
 public class WeeklyDayRowDto
 {
     public string Date { get; set; } = string.Empty;
+    public string DateKey { get; set; } = string.Empty;
     public string DayOfWeek { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public int TotalMinutes { get; set; }
@@ -291,4 +294,34 @@ public class ProjectAllocationDto
     public double AllocationPercentage { get; set; }
 }
 
+// ── Supervisor: Timesheet Notifications ───────────────────────────────────────
 
+public class TimesheetNotificationItemDto
+{
+    public int Id { get; set; }
+    public string NotificationKey { get; set; } = string.Empty;
+    public string Module { get; set; } = "TIMESHEET";
+    public string Type { get; set; } = "TIMESHEET_SUBMITTED";
+    public int SubmissionId { get; set; }
+    public int EmployeeId { get; set; }
+    public string EmployeeName { get; set; } = string.Empty;
+    public int Year { get; set; }
+    public int Month { get; set; }
+    public string PeriodLabel { get; set; } = string.Empty;
+    public string SubmittedDate { get; set; } = string.Empty;
+    public string RelativeTime { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public string ReviewUrl { get; set; } = string.Empty;
+    public string Status { get; set; } = "Waiting for Approval";
+    public bool IsRead { get; set; }
+    public string? ReadDate { get; set; }
+    public bool EmailSent { get; set; }
+}
+
+public class SupervisorTimesheetNotificationsDto
+{
+    public int TotalPending { get; set; }
+    public int UnreadCount { get; set; }
+    public List<TimesheetNotificationItemDto> Notifications { get; set; } = new();
+}

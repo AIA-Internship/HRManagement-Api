@@ -31,6 +31,11 @@ public class UpdateEmployeeCommand(int Id, UpdateEmployeeRequestDto commandDto) 
                 throw new ApiException("Forbidden", StatusCodes.Status403Forbidden, "You can only submit update requests for your own profile.");
             }
 
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                throw new ApiException("Unauthorized", StatusCodes.Status401Unauthorized, ExceptionConstants.NotAuthorizedExcepction);
+            }
+
             var employeeProfile = await employeeRepository.GetProfileByEmailAsync(email, ct);
             if (employeeProfile == null)
             {
