@@ -56,6 +56,31 @@ function parseLocalDateKey(dateStr) {
     return parsed;
 }
 
+function getTodayLocalMidnight() {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function showWeeklyRemarkModal(triggerEl) {
+    const dateLabel = triggerEl?.getAttribute('data-remark-date') || '';
+    const comment = triggerEl?.getAttribute('data-remark-comment') || '';
+    const bodyText = comment.trim()
+        ? comment.trim()
+        : 'No remark from supervisor for this date.';
+
+    if (window.Swal && typeof Swal.fire === 'function') {
+        Swal.fire({
+            title: dateLabel ? `Remark — ${dateLabel}` : 'Supervisor Remark',
+            text: bodyText,
+            icon: comment.trim() ? 'info' : undefined,
+            confirmButtonText: 'Close',
+            confirmButtonColor: '#D31145'
+        });
+    } else {
+        showToast(bodyText, 'success');
+    }
+}
+
 function syncTimesheetViewUrlState() {
     if (!document.getElementById('monthly_grid_container')) return;
     if (typeof window === 'undefined' || !window.location || !window.history?.replaceState) return;
@@ -335,6 +360,16 @@ function switchView(viewName, btn) {
         }
     }
 
+    const projFilter = document.getElementById('supervisor_daily_project_filter');
+    if (projFilter) {
+        if (viewName === 'daily' && window.selectedInternId) {
+            projFilter.classList.remove('d-none');
+        } else {
+            projFilter.classList.add('d-none');
+            projFilter.value = '';
+        }
+    }
+
     syncTimesheetViewUrlState();
     renderCurrentState();
 }
@@ -604,14 +639,22 @@ async function renderMonthlyGrid() {
             </div>`;
         }
 
+        const todayMidnight = getTodayLocalMidnight();
+        const isFutureDay = !window.selectedInternId && dObj > todayMidnight;
         const employeeEntryUrl = `/Timesheet/Employee/Entry?date=${dateParam}`;
-        const clickAction = window.selectedInternId || hasWork
-            ? `jumpToDaily('${dateParam}')`
-            : `window.location.href='${employeeEntryUrl}'`;
+        const clickAction = isFutureDay
+            ? ''
+            : (window.selectedInternId || hasWork
+                ? `jumpToDaily('${dateParam}')`
+                : `window.location.href='${employeeEntryUrl}'`);
+        const cellStyle = isFutureDay
+            ? 'position: relative; cursor: not-allowed; padding: 12px; min-height: 160px; height: auto; border-right: 1px solid #E1E3EA; border-bottom: 1px solid #E1E3EA; background: #F9FAFB; opacity: 0.55;'
+            : 'position: relative; cursor: pointer; padding: 12px; min-height: 160px; height: auto; border-right: 1px solid #E1E3EA; border-bottom: 1px solid #E1E3EA;';
+        const clickAttr = clickAction ? `onclick="${clickAction}"` : 'title="Future dates cannot be logged"';
         container.innerHTML += `
-            <div class="grid-cell ${isToday ? 'is-today' : ''} ${hasWork ? 'has-data' : ''}" 
-                 onclick="${clickAction}"
-                 style="position: relative; cursor: pointer; padding: 12px; min-height: 160px; height: auto; border-right: 1px solid #E1E3EA; border-bottom: 1px solid #E1E3EA;">
+            <div class="grid-cell ${isToday ? 'is-today' : ''} ${hasWork ? 'has-data' : ''} ${isFutureDay ? 'is-future-disabled' : ''}" 
+                 ${clickAttr}
+                 style="${cellStyle}">
                 <div class="d-flex justify-content-between align-items-start mb-2">
                     <span class="cell-date-num ${isWeekend && !isToday ? 'text-danger' : ''}" style="${isToday ? 'background: #3F4254; color: white; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.9rem;' : 'font-size: 0.95rem; font-weight: 700;'}">${d}</span>
                     ${dayBadgeHtml}
@@ -695,11 +738,28 @@ async function renderWeeklyGrid() {
         } else {
             const iconColor = hasActualRemark ? '#D31145' : '#B5B5C3';
             const iconClass = hasActualRemark ? 'bi-chat-left-text-fill' : 'bi-chat-left-text';
-            remarkHtml = `<i class="bi ${iconClass}" style="color: ${iconColor}; font-size: 1.25rem; cursor: pointer; padding: 4px; transition: color 0.2s;" onclick="event.stopPropagation(); alert('Remark comment logic goes here');"></i>`;
+            const safeComment = escapeCalendarText(day.supervisorComment || day.SupervisorComment || '');
+            const safeDateLabel = escapeCalendarText(`${day.dayOfWeek}, ${day.date}`);
+            remarkHtml = `<i class="bi ${iconClass}" style="color: ${iconColor}; font-size: 1.25rem; cursor: pointer; padding: 4px; transition: color 0.2s;" data-remark-date="${safeDateLabel}" data-remark-comment="${safeComment}" onclick="event.stopPropagation(); showWeeklyRemarkModal(this);"></i>`;
         }
         
+        const isFutureDay = !window.selectedInternId && new Date(d.getFullYear(), d.getMonth(), d.getDate()) > getTodayLocalMidnight();
+
         // Handle Empty State Row
         if (day.totalMinutes === 0 && !hasActualRemark && day.remark !== 'OFF' && day.remark !== 'HOLIDAY' && day.remark !== 'PERSONAL LEAVE') {
+            if (isFutureDay) {
+                return `
+                <tr class="align-middle" style="border-bottom: 1px solid #F1F4F9; background: #F9FAFB; opacity: 0.6; cursor: not-allowed;" title="Future dates cannot be logged">
+                    <td class="text-center py-5">${statusBadge}</td>
+                    <td class="py-5"><span class="text-muted fw-bold">${day.dayOfWeek}</span></td>
+                    <td class="py-5"><span class="text-muted fw-bold">${day.date}</span></td>
+                    <td colspan="6" class="text-center py-5">
+                        ${holidayNotice}
+                        ${leaveNotice}
+                        <span class="text-muted fw-semibold" style="font-style: italic;">Upcoming date</span>
+                    </td>
+                </tr>`;
+            }
             return `
             <tr class="align-middle" style="border-bottom: 1px solid #F1F4F9; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.backgroundColor='#FDFDFD'" onmouseout="this.style.backgroundColor='transparent'" onclick="jumpToDaily('${dKey}')">
                 <td class="text-center py-5">${statusBadge}</td>
@@ -759,20 +819,51 @@ async function renderDailyGrid() {
 
     updateHeaderStatusBadge(data?.submissionStatus);
 
+    const isFutureDay = !window.selectedInternId
+        && new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate()) > getTodayLocalMidnight();
+
     const editBtn = document.getElementById('btn_edit_timesheet');
     if (editBtn) {
-        if (data && (data.submissionStatus === 'Approved' || data.submissionStatus === 'Waiting for Approval')) {
+        if ((data && data.submissionStatus === 'Approved') || isFutureDay) {
             editBtn.classList.add('disabled');
             editBtn.style.opacity = '0.5';
             editBtn.style.pointerEvents = 'none';
+            editBtn.title = isFutureDay
+                ? 'Future dates cannot be logged.'
+                : 'This day has already been approved and cannot be edited.';
         } else {
             editBtn.classList.remove('disabled');
             editBtn.style.opacity = '1';
             editBtn.style.pointerEvents = 'auto';
+            editBtn.title = '';
         }
     }
 
-    if (!data || !data.entries || data.entries.length === 0) {
+    const projFilter = document.getElementById('supervisor_daily_project_filter');
+    let selectedProjectFilter = '';
+    if (projFilter) {
+        if (window.selectedInternId) {
+            projFilter.classList.remove('d-none');
+            const prevValue = projFilter.value;
+            const uniqueProjects = [...new Set((data?.entries || []).map(e => String(e.projectName || '').trim()).filter(Boolean))].sort();
+            projFilter.innerHTML = `<option value="">All Projects</option>` +
+                uniqueProjects.map(name => `<option value="${escapeCalendarText(name)}">${escapeCalendarText(name)}</option>`).join('');
+            if (prevValue && uniqueProjects.includes(prevValue)) {
+                projFilter.value = prevValue;
+            }
+            selectedProjectFilter = projFilter.value;
+        } else {
+            projFilter.classList.add('d-none');
+            projFilter.value = '';
+        }
+    }
+
+    const allEntries = Array.isArray(data?.entries) ? data.entries : [];
+    const displayEntries = selectedProjectFilter
+        ? allEntries.filter(e => String(e.projectName || '').trim() === selectedProjectFilter)
+        : allEntries;
+
+    if (!data || displayEntries.length === 0) {
         if (thead) {
             thead.style.display = 'none';
         }
@@ -784,7 +875,7 @@ async function renderDailyGrid() {
                         <h4 class="mt-4 fw-bolder" style="color: #3F4254; font-size: 1.15rem;">Daily Activities Not Found</h4>
                         ${holidayNotice}
                         ${leaveBanner}
-                        <p class="text-muted mt-2 mb-0" style="font-size: 0.95rem; font-weight: 500;">No activities recorded for this date. Please log your tasks to<br>proceed.</p>
+                        <p class="text-muted mt-2 mb-0" style="font-size: 0.95rem; font-weight: 500;">${selectedProjectFilter ? 'No activities match the selected project filter.' : 'No activities recorded for this date. Please log your tasks to<br>proceed.'}</p>
                     </div>
                 </td>
             </tr>
@@ -795,7 +886,7 @@ async function renderDailyGrid() {
     if (thead) {
         thead.style.display = '';
     }
-    let rowsHtml = data.entries.map(entry => `
+    let rowsHtml = displayEntries.map(entry => `
         <tr class="align-middle" style="border-bottom: 1px solid #F1F4F9;">
             <td class="p-4 text-center"><span class="fs-6 fw-bolder text-gray-800">${entry.durationFormatted}</span></td>
             <td class="p-4"><span class="fw-bold text-gray-700">${entry.projectName}</span></td>
@@ -1148,6 +1239,15 @@ async function initEntryPage() {
     label.innerText = `${englishDays[targetDate.getDay()]}, ${targetDate.getDate()} ${englishMonths[targetDate.getMonth()]} ${targetDate.getFullYear()}`;
 
     const tbody = document.getElementById('log_entry_tbody');
+    if (!window.selectedInternId && new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate()) > getTodayLocalMidnight()) {
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-warning fw-bold py-8">Future dates cannot be logged. Please select today or an earlier date.</td></tr>';
+        }
+        document.querySelectorAll('.btn-add-row, .save-footer-sticky .btn-standard-primary').forEach(button => {
+            button.disabled = true;
+        });
+        return;
+    }
     try {
         const [projectData, dailyData] = await Promise.all([
             fetchAPI('timesheet/projects'),
@@ -1466,7 +1566,7 @@ async function saveDailyTimesheet() {
     }
 
     if (result) {
-        returnToEmployeeTimesheetPreviousPage();
+        window.location.href = `/Timesheet/Employee/Management?view=daily&date=${dateStr}`;
     }
 }
 

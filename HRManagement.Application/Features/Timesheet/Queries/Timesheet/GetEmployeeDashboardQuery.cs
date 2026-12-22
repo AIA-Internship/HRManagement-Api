@@ -42,10 +42,40 @@ public class GetEmployeeDashboardQuery : IRequest<ApiResponse<DashboardResponseD
             var lastDay = new DateTime(year, month, DateTime.DaysInMonth(year, month));
             var daysUntilDeadline = (lastDay.Date - today.Date).Days;
 
-            // 4. Map results
-            var submissionStatus = MapSubmissionStatus(submission, year, month, daysUntilDeadline);
+            // 3. Determine approved entries & effective submission status (FTD FR-0001)
+            var submissionComments = submission is not null
+                ? await submissionRepository.GetCommentsBySubmissionAsync(submission.Id)
+                : [];
+            var effectiveStatus = submission?.Status ?? -1;
+            if (submission is not null)
+            {
+                var holidays = await appDbContext.TimesheetHolidays
+                    .AsNoTracking()
+                    .Where(h => h.HolidayDate.Year == year && !h.IsDeleted)
+                    .ToListAsync(cancellationToken);
 
-            var projectSummary = monthlyEntries
+                effectiveStatus = TimesheetMonthlyApproval.GetEffectiveStatus(
+                    submission.Status,
+                    year,
+                    month,
+                    monthlyEntries,
+                    holidays,
+                    submissionComments);
+            }
+
+            var approvedDates = submissionComments
+                .Where(c => c.Comment == "[APPROVED]")
+                .Select(c => c.CommentDate)
+                .ToHashSet();
+            var isMonthApproved = submission is not null && (submission.Status == 1 || effectiveStatus == 1);
+            var approvedEntries = monthlyEntries
+                .Where(e => e.ApplicationUsed != "SYSTEM" && (isMonthApproved || approvedDates.Contains(e.EntryDate)))
+                .ToList();
+
+            // 4. Map results
+            var submissionStatus = MapSubmissionStatus(submission, effectiveStatus, year, month, daysUntilDeadline);
+
+            var projectSummary = approvedEntries
                 .GroupBy(e => new { e.ProjectId, ProjectName = e.Project?.Name ?? "Unknown Project" })
                 .Select(g => new ProjectSummaryDto
                 {
@@ -103,7 +133,7 @@ public class GetEmployeeDashboardQuery : IRequest<ApiResponse<DashboardResponseD
         }
 
         private static SubmissionStatusDto MapSubmissionStatus(
-            HRManagement.Domain.Models.Tables.TimesheetSubmission? sub, int year, int month, int daysRemaining)
+            HRManagement.Domain.Models.Tables.TimesheetSubmission? sub, int effectiveStatus, int year, int month, int daysRemaining)
         {
             var monthName = new DateTime(year, month, 1).ToString("MMMM");
             if (sub == null)
@@ -125,7 +155,7 @@ public class GetEmployeeDashboardQuery : IRequest<ApiResponse<DashboardResponseD
                 Month = sub.Month,
                 MonthName = monthName,
                 DaysRemaining = daysRemaining,
-                Status = MapStatus(sub.Status),
+                Status = MapStatus(effectiveStatus),
                 SubmittedDate = sub.SubmittedDate.ToString("yyyy-MM-dd HH:mm"),
                 ReviewedDate = sub.ReviewedDate?.ToString("yyyy-MM-dd HH:mm"),
                 RevisionNote = sub.RevisionNote

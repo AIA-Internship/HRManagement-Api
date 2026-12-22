@@ -386,7 +386,14 @@ public class SubmitSupervisorReviewCommand(SubmitSupervisorReviewRequestDto requ
                     continue;
                 }
 
-                commentsByDate[date] = new TimesheetDayComment(submission.Id, date, review.Comment, actionerId);
+                if (string.IsNullOrWhiteSpace(review.Comment))
+                {
+                    commentsByDate.Remove(date);
+                }
+                else
+                {
+                    commentsByDate[date] = new TimesheetDayComment(submission.Id, date, review.Comment, actionerId);
+                }
             }
 
             var reviewComments = commentsByDate.Values.ToList();
@@ -426,7 +433,7 @@ public class SubmitSupervisorReviewCommand(SubmitSupervisorReviewRequestDto requ
             await submissionRepository.UpdateAsync(submission);
             await appDbContext.SaveChangesAsync(cancellationToken);
 
-            if (reviewComments.Count > 0)
+            if (reviewComments.Count > 0 || existingComments.Count > 0)
             {
                 await submissionRepository.SaveDayCommentsAsync(submission.Id, reviewComments, actionerId);
             }

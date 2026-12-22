@@ -13,7 +13,8 @@ public class SaveDailyTimesheetValidator : AbstractValidator<SaveDailyTimesheetC
         RuleFor(x => x.RequestDto.Date)
             .NotEmpty().WithMessage("Date is required.")
             .Matches(@"^\d{4}-\d{2}-\d{2}$").WithMessage("Date must be in yyyy-MM-dd format.")
-            .Must(BeValidDate).WithMessage("Date is not a valid calendar date.");
+            .Must(BeValidDate).WithMessage("Date is not a valid calendar date.")
+            .Must(NotBeFutureDate).WithMessage("Cannot log timesheet entries for future dates.");
 
         RuleFor(x => x.RequestDto.DayType)
             .NotEmpty().WithMessage("Day type is required.")
@@ -60,4 +61,15 @@ public class SaveDailyTimesheetValidator : AbstractValidator<SaveDailyTimesheetC
 
     private static bool BeValidDate(string? date) =>
         DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+
+    private static bool NotBeFutureDate(string? date)
+    {
+        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            return true;
+        }
+
+        var todayWib = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        return parsed <= todayWib;
+    }
 }

@@ -24,6 +24,8 @@ async function loadApprovalData() {
     const filterMonth = document.getElementById('filter_month').value;
     const filterYear = document.getElementById('filter_year').value;
     const filterStatus = document.getElementById('filter_status').value;
+    const filterInternEl = document.getElementById('filter_intern');
+    const filterIntern = filterInternEl ? filterInternEl.value : '';
 
     if (!tbody) return;
     
@@ -82,12 +84,29 @@ async function loadApprovalData() {
             });
         }
 
+        // Populate Intern filter dropdown from assigned interns returned by backend
+        if (filterInternEl) {
+            const seenInterns = new Map();
+            unifiedList.forEach(item => {
+                if (item.employeeId && item.employeeName) {
+                    seenInterns.set(String(item.employeeId), item.employeeName);
+                }
+            });
+            const sortedInterns = [...seenInterns.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+            filterInternEl.innerHTML = `<option value="">All Interns</option>` +
+                sortedInterns.map(([id, name]) => `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`).join('');
+            if (filterIntern && seenInterns.has(filterIntern)) {
+                filterInternEl.value = filterIntern;
+            }
+        }
+
         // Apply Local Filters
         let filtered = unifiedList.filter(h => {
             const matchMonth = h.month == filterMonth;
             const matchYear = h.year == filterYear;
             const matchStatus = !filterStatus || h.unifiedStatus === filterStatus;
-            return matchMonth && matchYear && matchStatus;
+            const matchIntern = !filterIntern || String(h.employeeId) === filterIntern;
+            return matchMonth && matchYear && matchStatus && matchIntern;
         });
 
         // Sort: Needs Approval first, then by name
@@ -173,7 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     loadApprovalData();
 
-    ['filter_month', 'filter_year', 'filter_status'].forEach(id => {
+    ['filter_month', 'filter_year', 'filter_status', 'filter_intern'].forEach(id => {
         document.getElementById(id)?.addEventListener('change', loadApprovalData);
     });
 });

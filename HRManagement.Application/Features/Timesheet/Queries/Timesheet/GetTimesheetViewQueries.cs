@@ -210,45 +210,52 @@ public class GetWeeklyTimesheetQuery(string weekStartDate, int? targetEmployeeId
                 weekEnd,
                 cancellationToken);
 
-            // Fetch submission for the month (assume week falls primarily in one month, use weekStart)
-            var submission = await submissionRepository.GetSubmissionAsync(employeeId, weekStart.Year, weekStart.Month);
-            var comments = new List<HRManagement.Domain.Models.Tables.TimesheetDayComment>();
-            if (submission != null)
+            // Fetch submissions & comments for every month touched by this 7-day week (handles cross-month weeks)
+            var weekMonths = new List<(int Year, int Month)> { (weekStart.Year, weekStart.Month) };
+            if (weekEnd.Year != weekStart.Year || weekEnd.Month != weekStart.Month)
             {
-                comments = await appDbContext.TimesheetDayComments
-                    .AsNoTracking()
-                    .Where(c => c.SubmissionId == submission.Id && !c.IsDeleted)
-                    .ToListAsync(cancellationToken);
+                weekMonths.Add((weekEnd.Year, weekEnd.Month));
             }
 
-            var submissionStatusStr = submission == null ? "Not Submitted" : submission.Status switch
+            var comments = new List<HRManagement.Domain.Models.Tables.TimesheetDayComment>();
+            var statusByMonth = new Dictionary<(int Year, int Month), string>();
+            foreach (var (mYear, mMonth) in weekMonths)
             {
-                0 => "Needs Approval",
-                1 => "Approved",
-                2 => "Need Revision",
-                _ => "Not Submitted"
-            };
-            if (submission is not null)
-            {
-                var monthEntries = await entryRepository.GetEntriesByMonthAsync(employeeId, weekStart.Year, weekStart.Month);
+                var monthSub = await submissionRepository.GetSubmissionAsync(employeeId, mYear, mMonth);
+                if (monthSub is null)
+                {
+                    statusByMonth[(mYear, mMonth)] = "Not Submitted";
+                    continue;
+                }
+
+                var monthComments = await appDbContext.TimesheetDayComments
+                    .AsNoTracking()
+                    .Where(c => c.SubmissionId == monthSub.Id && !c.IsDeleted)
+                    .ToListAsync(cancellationToken);
+                comments.AddRange(monthComments);
+
+                var monthEntries = await entryRepository.GetEntriesByMonthAsync(employeeId, mYear, mMonth);
                 var holidays = await appDbContext.TimesheetHolidays
                     .AsNoTracking()
-                    .Where(h => h.HolidayDate.Year == weekStart.Year && !h.IsDeleted)
+                    .Where(h => h.HolidayDate.Year == mYear && !h.IsDeleted)
                     .ToListAsync(cancellationToken);
-                submissionStatusStr = TimesheetMonthlyApproval.GetEffectiveStatus(
-                    submission.Status,
-                    weekStart.Year,
-                    weekStart.Month,
+
+                statusByMonth[(mYear, mMonth)] = TimesheetMonthlyApproval.GetEffectiveStatus(
+                    monthSub.Status,
+                    mYear,
+                    mMonth,
                     monthEntries,
                     holidays,
-                    comments) switch
-                    {
-                        0 => "Needs Approval",
-                        1 => "Approved",
-                        2 => "Need Revision",
-                        _ => "Not Submitted"
-                    };
+                    monthComments) switch
+                {
+                    0 => "Needs Approval",
+                    1 => "Approved",
+                    2 => "Need Revision",
+                    _ => "Not Submitted"
+                };
             }
+
+            var submissionStatusStr = statusByMonth[(weekStart.Year, weekStart.Month)];
 
             // Group by Date to match the new Weekly UI requirement
             var dayRows = new List<WeeklyDayRowDto>();
@@ -292,7 +299,8 @@ public class GetWeeklyTimesheetQuery(string weekStartDate, int? targetEmployeeId
                 string dayStatus = "";
                 if (totalMinutes > 0)
                 {
-                    if (submissionStatusStr == "Approved" || dayComment == "[APPROVED]") {
+                    var dayMonthStatus = statusByMonth.GetValueOrDefault((currentDate.Year, currentDate.Month), "Not Submitted");
+                    if (dayMonthStatus == "Approved" || dayComment == "[APPROVED]") {
                         dayStatus = "Approved";
                     } else if (!string.IsNullOrEmpty(dayComment)) {
                         dayStatus = "Needs Revision";
@@ -317,6 +325,7 @@ public class GetWeeklyTimesheetQuery(string weekStartDate, int? targetEmployeeId
                     Locations = locations,
                     Remark = remark,
                     HasComment = !string.IsNullOrEmpty(dayComment) && dayComment != "[APPROVED]",
+                    SupervisorComment = !string.IsNullOrEmpty(dayComment) && dayComment != "[APPROVED]" ? dayComment : string.Empty,
                     Leaves = dayLeaves
                 });
             }

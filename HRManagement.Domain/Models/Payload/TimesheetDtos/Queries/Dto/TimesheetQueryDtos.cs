@@ -80,6 +80,7 @@ public class WeeklyDayRowDto
     public List<string> Locations { get; set; } = new();
     public string Remark { get; set; } = string.Empty;
     public bool HasComment { get; set; }
+    public string SupervisorComment { get; set; } = string.Empty;
     public List<TimesheetLeaveDayDto> Leaves { get; set; } = new();
 }
 

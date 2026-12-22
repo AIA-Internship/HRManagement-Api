@@ -342,8 +342,9 @@ function validateProjectRows() {
 
     rows.forEach(row => {
         const nameInput = row.querySelector('input[id^="name_"]');
+        const appUsedInput = row.querySelector('input[id^="appused_"]');
         const leaderInput = row.querySelector('input[id^="leader_"]');
-        [nameInput, leaderInput].forEach(input => {
+        [nameInput, appUsedInput, leaderInput].forEach(input => {
             if (input && !input.value.trim()) {
                 input.classList.add('is-invalid');
                 input.addEventListener('input', () => input.classList.remove('is-invalid'), { once: true });

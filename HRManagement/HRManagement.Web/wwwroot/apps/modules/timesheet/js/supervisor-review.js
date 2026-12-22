@@ -43,6 +43,7 @@ const submissionId = urlParams.get('id');
                 }
             });
         }
+        window.initialDayComments = { ...currentDayComments };
     
         renderReviewHeader(data);
         renderReviewTable(data.days || []);
@@ -139,15 +140,12 @@ function renderReviewTable(days) {
 
         let remarkValue = currentDayComments[d.date] || '';
         
-        // Calculate Row Status
+        // Calculate Row Status (FTD FR-0006: unactioned days remain "Needs Approval")
         let rowStatus = 'Needs Approval';
         if (isTimesheetApproved || remarkValue === '[APPROVED]') {
             rowStatus = 'Approved';
         } else if (remarkValue && remarkValue !== '[APPROVED]') {
             rowStatus = 'Need Revision';
-        } else if (overallStatus === 'Need Revision') {
-            // Overall is revision, but this day has no remark? It means it's implicitly approved/okay.
-            rowStatus = 'Approved'; 
         }
 
         // Checkbox logic
@@ -261,7 +259,7 @@ async function promptRemark(date) {
     const year = dateObj.getFullYear();
     const formattedDate = `${dayName}, ${day}${nth(day)} ${monthName} ${year}`;
 
-    const { value: text, isConfirmed } = await Swal.fire({
+    const { value: text, isConfirmed, isDenied } = await Swal.fire({
         title: '<div style="text-align: left; font-size: 1.4rem; font-weight: 800; color: #111;">Remark</div>',
         html: `<div style="text-align: left; font-size: 1.05rem; font-weight: 700; color: #9EA5B2; letter-spacing: 1.5px; margin-bottom: 12px;">${formattedDate}</div>`,
         input: 'textarea',
@@ -269,29 +267,42 @@ async function promptRemark(date) {
         inputPlaceholder: 'Add Remark..',
         showCloseButton: true,
         showCancelButton: false,
-        showDenyButton: false,
+        showDenyButton: Boolean(existing),
+        denyButtonText: 'Remove Remark',
         confirmButtonText: 'Save',
         customClass: {
             container: 'custom-swal-container',
             popup: 'custom-swal-popup-v2',
             input: 'custom-swal-input-v2',
-            confirmButton: 'custom-swal-btn'
+            confirmButton: 'custom-swal-btn',
+            denyButton: 'btn btn-light-danger fw-bold ms-2'
         },
         buttonsStyling: false,
     });
 
+    if (isDenied && existing) {
+        delete currentDayComments[date];
+        const cb = document.querySelector(`.day-cb[data-date="${date}"]`);
+        if (cb) cb.disabled = false;
+        renderReviewTable(window.currentReviewData.days);
+        return;
+    }
+
     if (isConfirmed) {
         if (!text || text.trim() === '') {
-            // Remove remark
-            delete currentDayComments[date];
-            const cb = document.querySelector(`.day-cb[data-date="${date}"]`);
-            if (cb) cb.disabled = false;
-        } else {
-            currentDayComments[date] = text.trim();
-            // Uncheck the checkbox since it has a remark
-            const cb = document.querySelector(`.day-cb[data-date="${date}"]`);
-            if (cb) { cb.checked = false; cb.disabled = true; }
+            await Swal.fire({
+                title: 'Warning',
+                text: 'You must give remark if you want to ask for revision!',
+                icon: 'warning',
+                confirmButtonText: 'Confirm',
+                confirmButtonColor: '#D31145'
+            });
+            return;
         }
+        currentDayComments[date] = text.trim();
+        // Uncheck the checkbox since it has a remark
+        const cb = document.querySelector(`.day-cb[data-date="${date}"]`);
+        if (cb) { cb.checked = false; cb.disabled = true; }
         renderReviewTable(window.currentReviewData.days);
     }
 }
@@ -335,9 +346,9 @@ async function submitReview() {
     const data = window.currentReviewData;
     if (!data) return;
 
-    // Validate
+    // Validate & collect decisions (FTD FR-0006: partial review is allowed; unactioned days stay "Needs Approval")
     const days = data.days || [];
-    let hasUnreviewed = false;
+    const initialComments = window.initialDayComments || {};
     const reviewedDays = [];
 
     days.forEach(d => {
@@ -356,28 +367,26 @@ async function submitReview() {
         } else if (remark === '[APPROVED]' || cb?.checked) {
             // Approved
             reviewedDays.push({ date: d.date, comment: '[APPROVED]' });
-        } else {
-            // Missing decision
-            hasUnreviewed = true;
-}
+        } else if (Object.prototype.hasOwnProperty.call(initialComments, d.date) && initialComments[d.date]) {
+            // Previously reviewed day was cleared back to Needs Approval
+            reviewedDays.push({ date: d.date, comment: '' });
+        }
     });
 
-    if (hasUnreviewed) {
-        Swal.fire('Incomplete Review', 'You must review all working days. Please either check the box to approve, or add a remark for revision.', 'warning');
-        return;
-    }
-
     if (reviewedDays.length === 0) {
-        Swal.fire('Error', 'No data to submit.', 'error');
+        Swal.fire('Warning', 'Please approve or add a revision remark for at least one working day before submitting.', 'warning');
         return;
     }
 
+    const periodText = document.getElementById('review_period_label')?.textContent?.trim()
+        || `${REVIEW_MONTHS[(data.month || 1) - 1]} ${data.year}`;
     const { isConfirmed } = await Swal.fire({
-        title: 'Submit Review?',
-        text: `You are about to submit the evaluation for ${data.employeeName}.`,
+        title: 'Confirmation',
+        text: `This action will review ${data.employeeName}'s ${periodText} timesheet. Are you sure you want to submit your review?`,
         icon: 'question',
         showCancelButton: true,
-        confirmButtonText: 'Yes, Submit',
+        cancelButtonText: 'Cancel',
+        confirmButtonText: 'Confirm',
         confirmButtonColor: 'var(--brand-red)'
     });
 

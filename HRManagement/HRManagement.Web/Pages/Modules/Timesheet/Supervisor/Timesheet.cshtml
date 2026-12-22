@@ -92,6 +92,9 @@
                     <!-- Actions -->
                     <div style="flex: 1; display: flex; justify-content: flex-end;">
                         <div class="btn-group-actions d-flex align-items-center gap-3">
+                            <select id="supervisor_daily_project_filter" class="form-select form-select-sm fw-bold d-none" style="width: 180px; border-radius: 8px;" onchange="renderDailyGrid()">
+                                <option value="">All Projects</option>
+                            </select>
                             <button class="btn-today-white shadow-sm" style="border-radius: 8px; font-weight: 700; padding: 10px 16px;" onclick="currentDate = new Date(); renderCurrentState();">Today</button>
                             <button id="main_action_btn" class="btn btn-brand d-none shadow-sm fw-boldest px-6 py-3" style="border-radius: 8px;"></button>
                         </div>
