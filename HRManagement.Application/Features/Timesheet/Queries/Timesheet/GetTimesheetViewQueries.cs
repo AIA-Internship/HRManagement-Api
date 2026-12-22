@@ -1,3 +1,4 @@
+using System.Globalization;
 using HRManagement.Domain.Interfaces;
 using HRManagement.Application.Interfaces;
 using HRManagement.Application.Features.Timesheet;
@@ -33,10 +34,24 @@ public class GetDailyTimesheetQuery(string date, int? targetEmployeeId = null)
         {
             if (!DateOnly.TryParseExact(request.Date, "yyyy-MM-dd", out var entryDate))
             {
-                return ApiHelperResponse.Failed<DailyTimesheetResponseDto>("Invalid date format. Expected yyyy-MM-dd.");
+                return TimesheetApiResponse.Failed<DailyTimesheetResponseDto>("Invalid date format. Expected yyyy-MM-dd.");
             }
 
-            var employeeId = request.TargetEmployeeId ?? currentUserService.EmployeeId;
+            if (!TimesheetAuthorizationHelper.TryResolveTargetEmployeeId(
+                currentUserService,
+                request.TargetEmployeeId,
+                out var employeeId,
+                out var authError))
+            {
+                return TimesheetApiResponse.Failed<DailyTimesheetResponseDto>(authError!);
+            }
+
+            if (employeeId != currentUserService.EmployeeId &&
+                !await TimesheetSupervisorScope.CanSupervisorAccessEmployeeAsync(appDbContext, currentUserService, employeeId, cancellationToken))
+            {
+                return TimesheetApiResponse.Failed<DailyTimesheetResponseDto>("Access denied. You are not authorized to view another supervisor's employee timesheet.");
+            }
+
             var entries = await entryRepository.GetEntriesByDateAsync(employeeId, entryDate);
 
             // Fetch submission to get comments
@@ -98,9 +113,9 @@ public class GetDailyTimesheetQuery(string date, int? targetEmployeeId = null)
             string dayStatus = "Not Submitted";
             if (totalMinutes > 0)
             {
-                if (supervisorRemark == "[APPROVED]") {
+                if (submissionStatusStr == "Approved" || supervisorRemark == "[APPROVED]") {
                     dayStatus = "Approved";
-                } else if (submissionStatusStr == "Need Revision" && !string.IsNullOrEmpty(supervisorRemark)) {
+                } else if (!string.IsNullOrEmpty(supervisorRemark)) {
                     dayStatus = "Needs Revision";
                 } else {
                     dayStatus = "Needs Approval";
@@ -114,10 +129,17 @@ public class GetDailyTimesheetQuery(string date, int? targetEmployeeId = null)
                 TotalFormatted = FormatMinutes(totalMinutes),
                 SupervisorRemark = supervisorRemark,
                 SubmissionStatus = dayStatus,
-                Entries = entryDtos
+                Entries = entryDtos,
+                Leaves = (await TimesheetLeaveResolver.GetLeavesByDateAsync(
+                    appDbContext,
+                    employeeId,
+                    entryDate,
+                    entryDate,
+                    cancellationToken))
+                    .GetValueOrDefault(entryDate, [])
             };
 
-            return ApiHelperResponse.Success("Daily timesheet retrieved successfully.", result);
+            return TimesheetApiResponse.Success("Daily timesheet retrieved successfully.", result);
         }
 
         private static string MapLocation(int loc) => loc switch
@@ -161,12 +183,32 @@ public class GetWeeklyTimesheetQuery(string weekStartDate, int? targetEmployeeId
         {
             if (!DateOnly.TryParseExact(request.WeekStartDate, "yyyy-MM-dd", out var weekStart))
             {
-                return ApiHelperResponse.Failed<WeeklyTimesheetResponseDto>("Invalid date format. Expected yyyy-MM-dd.");
+                return TimesheetApiResponse.Failed<WeeklyTimesheetResponseDto>("Invalid date format. Expected yyyy-MM-dd.");
+            }
+
+            if (!TimesheetAuthorizationHelper.TryResolveTargetEmployeeId(
+                currentUserService,
+                request.TargetEmployeeId,
+                out var employeeId,
+                out var authError))
+            {
+                return TimesheetApiResponse.Failed<WeeklyTimesheetResponseDto>(authError!);
+            }
+
+            if (employeeId != currentUserService.EmployeeId &&
+                !await TimesheetSupervisorScope.CanSupervisorAccessEmployeeAsync(appDbContext, currentUserService, employeeId, cancellationToken))
+            {
+                return TimesheetApiResponse.Failed<WeeklyTimesheetResponseDto>("Access denied. You are not authorized to view another supervisor's employee timesheet.");
             }
 
             var weekEnd = weekStart.AddDays(6);
-            var employeeId = request.TargetEmployeeId ?? currentUserService.EmployeeId;
             var entries = await entryRepository.GetEntriesByWeekAsync(employeeId, weekStart, weekEnd);
+            var leavesByDate = await TimesheetLeaveResolver.GetLeavesByDateAsync(
+                appDbContext,
+                employeeId,
+                weekStart,
+                weekEnd,
+                cancellationToken);
 
             // Fetch submission for the month (assume week falls primarily in one month, use weekStart)
             var submission = await submissionRepository.GetSubmissionAsync(employeeId, weekStart.Year, weekStart.Month);
@@ -250,18 +292,21 @@ public class GetWeeklyTimesheetQuery(string weekStartDate, int? targetEmployeeId
                 string dayStatus = "";
                 if (totalMinutes > 0)
                 {
-                    if (dayComment == "[APPROVED]") {
+                    if (submissionStatusStr == "Approved" || dayComment == "[APPROVED]") {
                         dayStatus = "Approved";
-                    } else if (submissionStatusStr == "Need Revision" && !string.IsNullOrEmpty(dayComment)) {
+                    } else if (!string.IsNullOrEmpty(dayComment)) {
                         dayStatus = "Needs Revision";
                     } else {
                         dayStatus = "Needs Approval";
                     }
                 }
 
+                var dayLeaves = leavesByDate.GetValueOrDefault(currentDate, []);
+
                 dayRows.Add(new WeeklyDayRowDto
                 {
                     Date = currentDate.ToString("d-MMM"), // e.g. 2-Feb
+                    DateKey = currentDate.ToString("yyyy-MM-dd"),
                     DayOfWeek = currentDate.DayOfWeek.ToString(),
                     Status = dayStatus,
                     TotalMinutes = totalMinutes,
@@ -271,7 +316,8 @@ public class GetWeeklyTimesheetQuery(string weekStartDate, int? targetEmployeeId
                     Tasks = tasks,
                     Locations = locations,
                     Remark = remark,
-                    HasComment = !string.IsNullOrEmpty(dayComment) && dayComment != "[APPROVED]"
+                    HasComment = !string.IsNullOrEmpty(dayComment) && dayComment != "[APPROVED]",
+                    Leaves = dayLeaves
                 });
             }
 
@@ -286,7 +332,7 @@ public class GetWeeklyTimesheetQuery(string weekStartDate, int? targetEmployeeId
                 Days = dayRows
             };
 
-            return ApiHelperResponse.Success("Weekly timesheet retrieved successfully.", result);
+            return TimesheetApiResponse.Success("Weekly timesheet retrieved successfully.", result);
         }
 
         private static string MapLocation(int loc) => loc switch
@@ -331,17 +377,30 @@ public class GetReportTimesheetQuery(int year, int month, int? targetEmployeeId 
         {
             if (request.Year is < 1900 or > 2100 || request.Month is < 1 or > 12)
             {
-                return ApiHelperResponse.Failed<ReportTimesheetResponseDto>("Invalid year or month.");
+                return TimesheetApiResponse.Failed<ReportTimesheetResponseDto>("Invalid year or month.");
             }
 
-            var employeeId = request.TargetEmployeeId ?? currentUserService.EmployeeId;
+            if (!TimesheetAuthorizationHelper.TryResolveTargetEmployeeId(
+                currentUserService,
+                request.TargetEmployeeId,
+                out var employeeId,
+                out var authError))
+            {
+                return TimesheetApiResponse.Failed<ReportTimesheetResponseDto>(authError!);
+            }
+
+            if (employeeId != currentUserService.EmployeeId &&
+                !await TimesheetSupervisorScope.CanSupervisorAccessEmployeeAsync(appDbContext, currentUserService, employeeId, cancellationToken))
+            {
+                return TimesheetApiResponse.Failed<ReportTimesheetResponseDto>("Access denied. You are not authorized to view another supervisor's employee timesheet.");
+            }
             
             // Get Employee info
             var employee = await appDbContext.Employee
                 .Include(e => e.EmploymentInformation)
                 .FirstOrDefaultAsync(e => e.Id == employeeId, cancellationToken);
             
-            if (employee == null) return ApiHelperResponse.Failed<ReportTimesheetResponseDto>("Employee not found");
+            if (employee == null) return TimesheetApiResponse.Failed<ReportTimesheetResponseDto>("Employee not found");
 
             var entries = await entryRepository.GetEntriesByMonthAsync(employeeId, request.Year, request.Month);
             var submission = await submissionRepository.GetSubmissionAsync(employeeId, request.Year, request.Month);
@@ -374,18 +433,23 @@ public class GetReportTimesheetQuery(int year, int month, int? targetEmployeeId 
                 _ => "Not Submitted"
             };
 
-            var supervisorName = employee.EmploymentInformation?.SupervisorName;
-            if (string.IsNullOrWhiteSpace(supervisorName) && employee.EmploymentInformation?.SupervisorId is int supervisorId)
-            {
-                supervisorName = await appDbContext.Employee
-                    .AsNoTracking()
-                    .Where(e => e.Id == supervisorId)
-                    .Select(e => e.FullName)
-                    .FirstOrDefaultAsync(cancellationToken);
-            }
+            var supervisorName = await TimesheetSupervisorScope.ResolveSupervisorNameAsync(
+                appDbContext,
+                employee.EmploymentInformation,
+                cancellationToken);
 
-            var dayRows = new List<WeeklyDayRowDto>();
             int daysInMonth = DateTime.DaysInMonth(request.Year, request.Month);
+            var monthStart = new DateOnly(request.Year, request.Month, 1);
+            var monthEnd = new DateOnly(request.Year, request.Month, daysInMonth);
+            var leavesByDate = await TimesheetLeaveResolver.GetLeavesByDateAsync(
+                appDbContext,
+                employeeId,
+                monthStart,
+                monthEnd,
+                cancellationToken);
+            var activeDates = entries.Select(e => e.EntryDate).Concat(leavesByDate.Keys).ToList();
+            DateOnly? lastActiveDate = activeDates.Count > 0 ? activeDates.Max() : null;
+            var dayRows = new List<WeeklyDayRowDto>();
 
             for (int i = 1; i <= daysInMonth; i++)
             {
@@ -421,27 +485,29 @@ public class GetReportTimesheetQuery(int year, int month, int? targetEmployeeId 
                 if (totalMinutes == 0 &&
                     string.IsNullOrEmpty(remark) &&
                     currentDate.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) &&
-                    holidayDates.Contains(currentDate))
+                    holidayDates.Contains(currentDate) &&
+                    (effectiveStatus == 1 || (lastActiveDate.HasValue && currentDate <= lastActiveDate.Value)))
                 {
                     remark = "HOLIDAY";
                 }
 
-                // If it's empty and not weekend/holiday, skip rendering if requested? 
-                // The prompt says "yang muncul yang udah diisi semuanya baik yang udah diapprove or belum"
-                // But the screenshot shows weekends with "0.0 h" and "OFF". 
-                // It's easier to return all days. The frontend can filter if needed, or we just render all days as they appear in the mockup.
-                // The mockup shows all days up to 13-Feb. Let's return all days up to today if it's the current month, or all days if past month.
-                
-                var isFuture = currentDate > DateOnly.FromDateTime(DateTime.UtcNow.Date);
-                if (isFuture && totalMinutes == 0 && remark == string.Empty) continue; // Skip future empty days
-                
-                // For past days, if it's completely empty and not a weekend/holiday, maybe still show it with 0.0h.
-                if (totalMinutes == 0 && string.IsNullOrEmpty(remark)) continue;
+                var dayLeaves = leavesByDate.GetValueOrDefault(currentDate, []);
+                if (string.IsNullOrEmpty(remark) && dayLeaves.Count > 0)
+                {
+                    var leaveRemark = TimesheetLeaveResolver.FormatLeaveRemark(dayLeaves);
+                    if (!string.IsNullOrEmpty(leaveRemark))
+                    {
+                        remark = leaveRemark;
+                    }
+                }
+
+                // Only display days that have actual entries, OFF/Holiday markers, or Leave data.
+                if (totalMinutes == 0 && string.IsNullOrEmpty(remark) && dayLeaves.Count == 0) continue;
 
                 dayRows.Add(new WeeklyDayRowDto
                 {
-                    Date = currentDate.ToString("d-MMM"), // e.g. 1-Feb
-                    DateKey = currentDate.ToString("yyyy-MM-dd"),
+                    Date = currentDate.ToString("d-MMM", CultureInfo.InvariantCulture), // e.g. 1-Feb
+                    DateKey = currentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     DayOfWeek = currentDate.DayOfWeek.ToString(),
                     TotalMinutes = totalMinutes,
                     TotalFormatted = FormatMinutes(totalMinutes),
@@ -449,7 +515,8 @@ public class GetReportTimesheetQuery(int year, int month, int? targetEmployeeId 
                     AppsUsed = apps,
                     Tasks = tasks,
                     Locations = locations,
-                    Remark = remark
+                    Remark = remark,
+                    Leaves = dayLeaves
                 });
             }
 
@@ -458,7 +525,7 @@ public class GetReportTimesheetQuery(int year, int month, int? targetEmployeeId 
             {
                 Year = request.Year,
                 Month = request.Month,
-                MonthName = new DateTime(request.Year, request.Month, 1).ToString("MMMM"),
+                MonthName = new DateTime(request.Year, request.Month, 1).ToString("MMMM", CultureInfo.InvariantCulture),
                 SupervisorName = string.IsNullOrWhiteSpace(supervisorName) ? "-" : supervisorName,
                 EmployeeName = employee.FullName,
                 GrandTotalMinutes = grandTotal,
@@ -467,7 +534,7 @@ public class GetReportTimesheetQuery(int year, int month, int? targetEmployeeId 
                 Days = dayRows
             };
 
-            return ApiHelperResponse.Success("Report timesheet retrieved successfully.", result);
+            return TimesheetApiResponse.Success("Report timesheet retrieved successfully.", result);
         }
 
         private static string MapLocation(int loc) => loc switch
@@ -510,7 +577,26 @@ public class GetMonthlyTimesheetQuery(int year, int month, int? targetEmployeeId
             GetMonthlyTimesheetQuery request,
             CancellationToken cancellationToken)
         {
-            var employeeId = request.TargetEmployeeId ?? currentUserService.EmployeeId;
+            if (request.Year is < 1900 or > 2100 || request.Month is < 1 or > 12)
+            {
+                return TimesheetApiResponse.Failed<MonthlyTimesheetResponseDto>("Invalid year or month.");
+            }
+
+            if (!TimesheetAuthorizationHelper.TryResolveTargetEmployeeId(
+                currentUserService,
+                request.TargetEmployeeId,
+                out var employeeId,
+                out var authError))
+            {
+                return TimesheetApiResponse.Failed<MonthlyTimesheetResponseDto>(authError!);
+            }
+
+            if (employeeId != currentUserService.EmployeeId &&
+                !await TimesheetSupervisorScope.CanSupervisorAccessEmployeeAsync(appDbContext, currentUserService, employeeId, cancellationToken))
+            {
+                return TimesheetApiResponse.Failed<MonthlyTimesheetResponseDto>("Access denied. You are not authorized to view another supervisor's employee timesheet.");
+            }
+
             var entries = await entryRepository.GetEntriesByMonthAsync(employeeId, request.Year, request.Month);
             var submission = await submissionRepository.GetSubmissionAsync(employeeId, request.Year, request.Month);
 
@@ -523,6 +609,16 @@ public class GetMonthlyTimesheetQuery(int year, int month, int? targetEmployeeId
                     .Where(c => c.SubmissionId == submission.Id && !c.IsDeleted)
                     .ToListAsync(cancellationToken);
             }
+
+            // Fetch leaves for this month
+            var monthStart = new DateOnly(request.Year, request.Month, 1);
+            var monthEnd = new DateOnly(request.Year, request.Month, DateTime.DaysInMonth(request.Year, request.Month));
+            var leavesByDate = await TimesheetLeaveResolver.GetLeavesByDateAsync(
+                appDbContext,
+                employeeId,
+                monthStart,
+                monthEnd,
+                cancellationToken);
 
             // Build day cells
             var grouped = entries
@@ -545,10 +641,28 @@ public class GetMonthlyTimesheetQuery(int year, int month, int? targetEmployeeId
                             .GroupBy(e => e.Project?.Name ?? string.Empty)
                             .ToDictionary(pg => pg.Key, pg => pg.Sum(e => e.DurationMinutes)),
                         Remark = remark,
-                        SupervisorRemark = dayComment
+                        SupervisorRemark = dayComment,
+                        Leaves = leavesByDate.GetValueOrDefault(cellDate, [])
                     };
                 })
                 .ToList();
+
+            var existingDates = grouped.Select(d => d.Date).ToHashSet(StringComparer.Ordinal);
+            foreach (var (leaveDate, dayLeaves) in leavesByDate)
+            {
+                var dateKey = leaveDate.ToString("yyyy-MM-dd");
+                if (!existingDates.Contains(dateKey))
+                {
+                    grouped.Add(new MonthlyDayCellDto
+                    {
+                        Date = dateKey,
+                        TotalMinutes = 0,
+                        Leaves = dayLeaves
+                    });
+                }
+            }
+
+            grouped = grouped.OrderBy(d => d.Date, StringComparer.Ordinal).ToList();
 
             var submissionStatusValue = submission?.Status ?? -1;
             if (submission is not null)
@@ -583,7 +697,7 @@ public class GetMonthlyTimesheetQuery(int year, int month, int? targetEmployeeId
                 Days = grouped
             };
 
-            return ApiHelperResponse.Success("Monthly timesheet retrieved successfully.", result);
+            return TimesheetApiResponse.Success("Monthly timesheet retrieved successfully.", result);
 
         }
     }

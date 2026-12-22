@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -117,7 +118,7 @@ public class UploadEmployeeAttachmentsHandler : IRequestHandler<UploadAttachment
 
         await _context.EmployeeAttachment.AddRangeAsync(attachments, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
-        return ApiHelperResponse.Success<string>("Files uploaded successfully.", "Success");
+        return TimesheetApiResponse.Success<string>("Files uploaded successfully.", "Success");
     }
 }
 

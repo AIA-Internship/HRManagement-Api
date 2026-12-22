@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using HRManagement.Application.Interfaces;
 using HRManagement.Domain.Models.Payload.TimesheetDtos.Queries.Dto;
@@ -81,10 +82,15 @@ public class GetEmployeeDashboardQuery : IRequest<ApiResponse<DashboardResponseD
                 IsCompleted = t.IsCompleted
             }).ToList();
 
+            var supervisorName = await TimesheetSupervisorScope.ResolveSupervisorNameAsync(
+                appDbContext,
+                employmentInfo,
+                cancellationToken);
+
             var response = new DashboardResponseDto
             {
                 EmployeeName = employee?.FullName ?? "Employee",
-                SupervisorName = employmentInfo?.SupervisorName ?? "---",
+                SupervisorName = supervisorName ?? "---",
                 DaysUntilDeadline = daysUntilDeadline,
                 CurrentMonthSubmission = submissionStatus,
                 ProjectAllocations = projectAllocations,
@@ -93,7 +99,7 @@ public class GetEmployeeDashboardQuery : IRequest<ApiResponse<DashboardResponseD
                 TodoTasks = todoList
             };
 
-            return ApiHelperResponse.Success("Dashboard data retrieved successfully.", response);
+            return TimesheetApiResponse.Success("Dashboard data retrieved successfully.", response);
         }
 
         private static SubmissionStatusDto MapSubmissionStatus(

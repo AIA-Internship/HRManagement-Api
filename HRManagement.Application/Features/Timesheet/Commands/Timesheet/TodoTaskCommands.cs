@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using HRManagement.Application.Interfaces;
 using HRManagement.Domain.Models.Payload.TimesheetDtos.Commands.Dto;
@@ -39,7 +40,7 @@ public class CreateTodoTaskCommand(CreateTodoTaskRequestDto requestDto)
             await todoRepository.AddAsync(task);
             await todoRepository.SaveChangesAsync();
  
-            return ApiHelperResponse.Success("To-do task created successfully.", "Success");
+            return TimesheetApiResponse.Success("To-do task created successfully.", "Success");
         }
     }
 }
@@ -70,12 +71,12 @@ public class UpdateTodoTaskCommand(int taskId, UpdateTodoTaskRequestDto requestD
             var task = await todoRepository.GetByIdAsync(command.TaskId);
             if (task == null)
             {
-                return ApiHelperResponse.Failed<string>("Task not found.");
+                return TimesheetApiResponse.Failed<string>("Task not found.");
             }
  
             if (task.EmployeeId != employeeId)
             {
-                return ApiHelperResponse.Failed<string>("You are not authorized to update this task.");
+                return TimesheetApiResponse.Failed<string>("You are not authorized to update this task.");
             }
  
             DateOnly? dueDate = null;
@@ -89,7 +90,7 @@ public class UpdateTodoTaskCommand(int taskId, UpdateTodoTaskRequestDto requestD
             await todoRepository.UpdateAsync(task);
             await todoRepository.SaveChangesAsync();
  
-            return ApiHelperResponse.Success("Task updated successfully.", "Success");
+            return TimesheetApiResponse.Success("Task updated successfully.", "Success");
         }
     }
 }
@@ -117,19 +118,19 @@ public class ToggleTodoTaskCommand(int taskId) : IRequest<ApiResponse<string>>
             var task = await todoRepository.GetByIdAsync(command.TaskId);
             if (task == null)
             {
-                return ApiHelperResponse.Failed<string>("Task not found.");
+                return TimesheetApiResponse.Failed<string>("Task not found.");
             }
  
             if (task.EmployeeId != employeeId)
             {
-                return ApiHelperResponse.Failed<string>("You are not authorized to update this task.");
+                return TimesheetApiResponse.Failed<string>("You are not authorized to update this task.");
             }
  
             task.ToggleCompleted((int)employeeId);
             await todoRepository.UpdateAsync(task);
             await todoRepository.SaveChangesAsync();
  
-            return ApiHelperResponse.Success("Task status updated.", "Success");
+            return TimesheetApiResponse.Success("Task status updated.", "Success");
         }
     }
 }
@@ -157,18 +158,18 @@ public class DeleteTodoTaskCommand(int taskId) : IRequest<ApiResponse<string>>
             var task = await todoRepository.GetByIdAsync(command.TaskId);
             if (task == null)
             {
-                return ApiHelperResponse.Failed<string>("Task not found.");
+                return TimesheetApiResponse.Failed<string>("Task not found.");
             }
  
             if (task.EmployeeId != employeeId)
             {
-                return ApiHelperResponse.Failed<string>("You are not authorized to delete this task.");
+                return TimesheetApiResponse.Failed<string>("You are not authorized to delete this task.");
             }
  
             await todoRepository.DeleteAsync(task);
             await todoRepository.SaveChangesAsync();
  
-            return ApiHelperResponse.Success("Task deleted successfully.", "Success");
+            return TimesheetApiResponse.Success("Task deleted successfully.", "Success");
         }
     }
 }

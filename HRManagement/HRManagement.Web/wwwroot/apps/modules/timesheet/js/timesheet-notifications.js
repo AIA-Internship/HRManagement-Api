@@ -111,6 +111,7 @@
 
         const countLabel = document.getElementById('ts_notif_count_label');
         if (countLabel) {
+            countLabel.classList.remove('d-none');
             if (unreadCount > 0) {
                 countLabel.textContent = `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`;
             } else if (items.length > 0) {
@@ -123,6 +124,11 @@
         const markAllBtn = document.getElementById('ts_notif_mark_all_btn');
         if (markAllBtn) {
             markAllBtn.classList.toggle('d-none', unreadCount === 0);
+        }
+
+        const footer = document.getElementById('ts_notif_footer');
+        if (footer) {
+            footer.classList.remove('d-none');
         }
 
         const footerLink = document.getElementById('ts_notif_footer_link');
@@ -194,9 +200,14 @@
         if (!session?.token || !isSupervisorUser(user)) {
             updateBadge(0);
             const countLabel = document.getElementById('ts_notif_count_label');
-            if (countLabel) countLabel.textContent = 'Timesheet updates';
+            if (countLabel) {
+                countLabel.textContent = '';
+                countLabel.classList.add('d-none');
+            }
             const markAllBtn = document.getElementById('ts_notif_mark_all_btn');
             if (markAllBtn) markAllBtn.classList.add('d-none');
+            const footer = document.getElementById('ts_notif_footer');
+            if (footer) footer.classList.add('d-none');
             const footerLink = document.getElementById('ts_notif_footer_link');
             if (footerLink) footerLink.classList.add('d-none');
             renderEmptyState('No notifications', 'Supervisor approval notifications appear here.');

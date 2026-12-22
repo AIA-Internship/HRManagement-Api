@@ -160,12 +160,31 @@ function renderReviewTable(days) {
         let taskHtml = '-';
         let locHtml = '-';
 
+        const dayLeaves = Array.isArray(d.leaves || d.Leaves) ? (d.leaves || d.Leaves) : [];
+        const leaveNoteHtml = dayLeaves.length > 0
+            ? dayLeaves.map(l => {
+                const label = escapeHtml(l.displayLabel || l.DisplayLabel || l.leaveType || 'Leave');
+                const desc = String(l.description || l.Description || '').trim();
+                const status = String(l.status || l.Status || 'Approved');
+                const badgeStyle = status.toLowerCase() === 'pending'
+                    ? 'background:#FFFBEB; color:#B45309; border:1px solid #FDE68A;'
+                    : (l.isHalfDay || l.IsHalfDay)
+                        ? 'background:#F0FDFA; color:#0F766E; border:1px solid #99F6E4;'
+                        : 'background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE;';
+                return `<div class="mb-1"><span style="display:inline-block; padding:2px 8px; border-radius:6px; font-size:0.75rem; font-weight:700; ${badgeStyle}">${label}${status.toLowerCase() === 'pending' ? ' (Pending)' : ''}</span>${desc ? `<div class="text-muted small mt-1">${escapeHtml(desc)}</div>` : ''}</div>`;
+            }).join('')
+            : '';
+
         if (d.entries && d.entries.length > 0) {
-            projHtml = d.entries.map(e => `<div>${escapeHtml(e.projectName || '-')}</div>`).join('');
+            projHtml = (leaveNoteHtml ? leaveNoteHtml : '') + d.entries.map(e => `<div>${escapeHtml(e.projectName || '-')}</div>`).join('');
             appHtml = d.entries.map(e => `<div>${escapeHtml(e.applicationUsed || '-')}</div>`).join('');
             taskHtml = d.entries.map(e => `<div>${escapeHtml(e.taskDescription || '-')}</div>`).join('');
             let uniqueLocs = [...new Set(d.entries.map(e => escapeHtml(e.location || '-')))];
             locHtml = `<div style="font-weight: 600; color: #4B5563;">${uniqueLocs.join(', ')}</div>`;
+        } else if (leaveNoteHtml) {
+            projHtml = leaveNoteHtml;
+            locHtml = '-';
+            taskHtml = dayLeaves.map(l => escapeHtml(l.description || l.displayLabel || 'Leave')).join('<br>');
         } else if (!isWeekend) {
             projHtml = 'OFF'; locHtml = 'OFF'; taskHtml = 'OFF';
         } else {
@@ -378,7 +397,11 @@ async function submitReview() {
             ? res
             : 'Review submitted successfully.';
         await Swal.fire('Success', message, 'success');
-        window.location.href = '/Timesheet/Supervisor/Report';
+        if (window.timesheetGoBack) {
+            window.timesheetGoBack('/Timesheet/Supervisor/Report');
+        } else {
+            window.location.href = '/Timesheet/Supervisor/Report';
+        }
     }
 }
 

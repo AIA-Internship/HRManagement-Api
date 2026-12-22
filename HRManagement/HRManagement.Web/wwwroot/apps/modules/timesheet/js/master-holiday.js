@@ -6,7 +6,12 @@
 // ── SHARED UTILITIES ─────────────────────────────────────────
 
 function getAuthHeaders() {
-    const token = localStorage.getItem('aia_jwt_token');
+    const token = window.aiaAuth?.getToken?.()
+        || window.aiaAuth?.get?.()?.token
+        || localStorage.getItem('aia_access_token')
+        || localStorage.getItem('aia_jwt_token')
+        || sessionStorage.getItem('aia_access_token')
+        || sessionStorage.getItem('aia_jwt_token');
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
     return headers;
@@ -33,7 +38,7 @@ function showMasterToast(message, type = 'success') {
         document.body.appendChild(toast);
     }
     toast.className = `master-toast ${type}`;
-    toast.innerHTML = `<i class="bi bi-${type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'}"></i> ${message}`;
+    toast.innerHTML = `<i class="bi bi-${type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'}"></i> ${escapeHtml(String(message ?? ''))}`;
     toast.classList.add('show');
     clearTimeout(toast._timer);
     toast._timer = setTimeout(() => toast.classList.remove('show'), 3000);
@@ -127,7 +132,11 @@ async function initHolidayEdit() {
         showConfirmModal('Are you sure you want to save these holidays?', submitHolidayUpdate);
     });
     document.getElementById('btn_discard_holiday')?.addEventListener('click', () => {
-        window.location.href = '/Timesheet/Supervisor/Holiday';
+        if (window.timesheetGoBack) {
+            window.timesheetGoBack('/Timesheet/Supervisor/Holiday');
+        } else {
+            window.location.href = '/Timesheet/Supervisor/Holiday';
+        }
     });
 
 }
@@ -258,7 +267,11 @@ async function submitHolidayUpdate() {
         });
 
         if (res.ok) {
-            window.location.href = '/Timesheet/Supervisor/Holiday';
+            if (window.timesheetGoBack) {
+                window.timesheetGoBack('/Timesheet/Supervisor/Holiday');
+            } else {
+                window.location.href = '/Timesheet/Supervisor/Holiday';
+            }
         } else {
             showMasterToast('Failed to save holidays. Please try again.', 'error');
         }
@@ -392,8 +405,7 @@ function renderRowDatePicker() {
     const selectedDateStr = _activeDateInput?.value;
 
     for (let i = 1; i <= totalDays; i++) {
-        const dObj = new Date(y, m, i);
-        const dStr = dObj.toISOString().split('T')[0];
+        const dStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
         const isSelected = (selectedDateStr === dStr);
         
         grid.innerHTML += `

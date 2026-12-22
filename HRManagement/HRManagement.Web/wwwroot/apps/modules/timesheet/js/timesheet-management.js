@@ -35,6 +35,69 @@ const englishDays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Fr
 const englishDaysShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const holidayMonthCache = new Map();
 
+function formatLocalDateKey(date) {
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function parseLocalDateKey(dateStr) {
+    const match = String(dateStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const parsed = new Date(year, month - 1, day);
+    if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
+        return null;
+    }
+    return parsed;
+}
+
+function syncTimesheetViewUrlState() {
+    if (!document.getElementById('monthly_grid_container')) return;
+    if (typeof window === 'undefined' || !window.location || !window.history?.replaceState) return;
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', activeView || 'monthly');
+    const dateKey = formatLocalDateKey(currentDate);
+    if (dateKey) url.searchParams.set('date', dateKey);
+    if (window.selectedInternId) {
+        url.searchParams.set('employeeId', String(window.selectedInternId));
+    }
+
+    const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+    if (nextUrl !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+        window.history.replaceState(null, '', nextUrl);
+    }
+    window.timesheetNav?.replaceCurrent(nextUrl);
+}
+
+function applyInitialTimesheetQueryParams() {
+    if (!document.getElementById('monthly_grid_container')) return;
+    const params = new URLSearchParams(window.location.search);
+    const parsedDate = parseLocalDateKey(params.get('date'));
+    if (parsedDate) {
+        currentDate = parsedDate;
+    }
+
+    const viewParam = String(params.get('view') || '').trim().toLowerCase();
+    if (viewParam === 'monthly' || viewParam === 'weekly' || viewParam === 'daily') {
+        activeView = viewParam;
+        const buttons = Array.from(document.querySelectorAll('.timesheet-tabs-nav .nav-link'));
+        const matchingBtn = buttons.find(b => b.innerText.trim().toLowerCase().includes(viewParam));
+        if (matchingBtn) {
+            buttons.forEach(b => b.classList.remove('active'));
+            matchingBtn.classList.add('active');
+        }
+        document.querySelectorAll('.timesheet-view').forEach(v => v.classList.add('d-none'));
+        const target = document.getElementById(`view_${viewParam}`);
+        if (target) target.classList.remove('d-none');
+    }
+}
+
 function escapeCalendarText(value) {
     return String(value ?? '').replace(/[&<>"']/g, character => ({
         '&': '&amp;',
@@ -85,6 +148,89 @@ function renderCalendarHoliday(holiday) {
     return `<div class="calendar-holiday-note" title="${name}${description ? ` — ${escapedDescription}` : ''}">
         <span class="calendar-holiday-name"><i class="bi bi-calendar-event me-1"></i>${name}</span>
         ${description ? `<span class="calendar-holiday-description">${escapedDescription}</span>` : ''}
+    </div>`;
+}
+
+function normalizeLeaveItem(leave) {
+    if (!leave) return null;
+    const leaveType = String(leave.leaveType || leave.LeaveType || 'Leave').trim();
+    const displayLabel = String(leave.displayLabel || leave.DisplayLabel || leaveType).trim();
+    const description = String(leave.description || leave.Description || '').trim();
+    const status = String(leave.status || leave.Status || 'Approved').trim();
+    const isHalfDay = Boolean(leave.isHalfDay ?? leave.IsHalfDay);
+    const dayAmount = Number(leave.dayAmount ?? leave.DayAmount ?? 1);
+    return { leaveType, displayLabel, description, status, isHalfDay, dayAmount };
+}
+
+function renderCalendarLeaves(leaves, options = {}) {
+    if (!Array.isArray(leaves) || leaves.length === 0) return '';
+    const compactClass = options.compact ? 'is-compact' : '';
+
+    const itemsHtml = leaves.map(raw => {
+        const leave = normalizeLeaveItem(raw);
+        if (!leave) return '';
+
+        const statusClass = leave.status.toLowerCase() === 'pending' ? 'leave-pending' : 'leave-approved';
+        const halfDayClass = leave.isHalfDay ? 'leave-halfday' : '';
+        const titleText = escapeCalendarText(leave.displayLabel);
+        const descText = escapeCalendarText(leave.description);
+        const statusTag = leave.status.toLowerCase() === 'pending'
+            ? '<span class="calendar-leave-tag is-pending">Pending</span>'
+            : '';
+        const halfTag = leave.isHalfDay
+            ? '<span class="calendar-leave-tag is-halfday">0.5d</span>'
+            : '';
+        const tooltipParts = [leave.displayLabel];
+        if (leave.status.toLowerCase() === 'pending') tooltipParts.push('(Pending Approval)');
+        if (leave.description) tooltipParts.push(`— ${leave.description}`);
+
+        return `<div class="calendar-leave-note ${statusClass} ${halfDayClass} ${compactClass}" title="${escapeCalendarText(tooltipParts.join(' '))}">
+            <div class="calendar-leave-header">
+                <span class="calendar-leave-title"><i class="bi bi-calendar2-minus"></i><span>${titleText}</span></span>
+                ${(halfTag || statusTag) ? `<span class="calendar-leave-tags">${halfTag}${statusTag}</span>` : ''}
+            </div>
+            ${descText ? `<span class="calendar-leave-desc">${descText}</span>` : ''}
+        </div>`;
+    }).join('');
+
+    return itemsHtml ? `<div class="calendar-leave-list">${itemsHtml}</div>` : '';
+}
+
+function renderDailyLeaveBanner(leaves, options = {}) {
+    if (!Array.isArray(leaves) || leaves.length === 0) return '';
+    const allowEntryHint = options.allowEntryHint !== false;
+    const normalized = leaves.map(normalizeLeaveItem).filter(Boolean);
+    if (normalized.length === 0) return '';
+
+    const hasPending = normalized.some(l => l.status.toLowerCase() === 'pending');
+    const hasHalfDay = normalized.some(l => l.isHalfDay);
+    const bannerClass = `${hasHalfDay ? 'has-halfday' : ''} ${!hasHalfDay && hasPending ? 'has-pending' : ''}`.trim();
+
+    const itemsHtml = normalized.map(leave => {
+        const badgeClass = leave.status.toLowerCase() === 'pending' ? 'is-pending' : 'is-approved';
+        const halfBadge = leave.isHalfDay ? '<span class="calendar-leave-tag is-halfday ms-1">Half Day</span>' : '';
+        const statusBadge = `<span class="calendar-leave-tag ${badgeClass} ms-1">${escapeCalendarText(leave.status)}</span>`;
+        const descHtml = leave.description
+            ? `<span class="text-muted fw-semibold ms-2">— ${escapeCalendarText(leave.description)}</span>`
+            : '';
+
+        return `<div class="leave-info-banner-item">
+            <div>
+                <span class="fw-bolder">${escapeCalendarText(leave.displayLabel)}</span>
+                ${halfBadge}${statusBadge}${descHtml}
+            </div>
+        </div>`;
+    }).join('');
+
+    return `<div class="leave-info-banner ${bannerClass} mb-3">
+        <div class="leave-info-banner-head">
+            <span class="leave-info-banner-title">
+                <i class="bi bi-calendar2-check text-primary"></i>
+                Leave Schedule Notice
+            </span>
+            ${allowEntryHint ? '<span class="leave-info-banner-hint"><i class="bi bi-info-circle me-1"></i>You can still log and save timesheet entries on this leave day.</span>' : ''}
+        </div>
+        <div class="leave-info-banner-items">${itemsHtml}</div>
     </div>`;
 }
 
@@ -172,7 +318,7 @@ function switchView(viewName, btn) {
     if (editBtn) {
         if (viewName === 'daily' && !window.selectedInternId) {
             editBtn.classList.remove('d-none');
-            const dateStr = currentDate.toISOString().split('T')[0];
+            const dateStr = formatLocalDateKey(currentDate);
             editBtn.onclick = () => window.location.href = `/Timesheet/Employee/Entry?date=${dateStr}`;
         } else {
             editBtn.classList.add('d-none');
@@ -183,12 +329,13 @@ function switchView(viewName, btn) {
     if (viewTsBtn) {
         if (viewName === 'monthly' && !window.selectedInternId) {
             viewTsBtn.classList.remove('d-none');
-            viewTsBtn.onclick = () => window.location.href = `/Timesheet/Employee/Report?year=${currentDate.getFullYear()}&month=${currentDate.getMonth() + 1}`;
+            viewTsBtn.onclick = () => window.location.href = `/Timesheet/Employee/ReportDetail?year=${currentDate.getFullYear()}&month=${currentDate.getMonth() + 1}`;
         } else {
             viewTsBtn.classList.add('d-none');
         }
     }
 
+    syncTimesheetViewUrlState();
     renderCurrentState();
 }
 
@@ -216,7 +363,7 @@ function handleSupervisorReview() {
 
 
 function jumpToDaily(dateStr) {
-    currentDate = new Date(dateStr);
+    currentDate = parseLocalDateKey(dateStr) || new Date(dateStr);
     const dailyBtn = Array.from(document.querySelectorAll('.timesheet-tabs-nav button')).find(b => b.innerText.toLowerCase().includes('daily'));
     if (dailyBtn) {
         switchView('daily', dailyBtn);
@@ -228,6 +375,28 @@ function jumpToDaily(dateStr) {
 
 function renderCurrentState() {
     updateDateLabel();
+    syncTimesheetViewUrlState();
+
+    const editBtn = document.getElementById('btn_edit_timesheet');
+    if (editBtn) {
+        if (activeView === 'daily' && !window.selectedInternId) {
+            editBtn.classList.remove('d-none');
+            const dateStr = formatLocalDateKey(currentDate);
+            editBtn.onclick = () => window.location.href = `/Timesheet/Employee/Entry?date=${dateStr}`;
+        } else {
+            editBtn.classList.add('d-none');
+        }
+    }
+
+    const viewTsBtn = document.getElementById('btn_view_timesheet');
+    if (viewTsBtn) {
+        if (activeView === 'monthly' && !window.selectedInternId) {
+            viewTsBtn.classList.remove('d-none');
+            viewTsBtn.onclick = () => window.location.href = `/Timesheet/Employee/ReportDetail?year=${currentDate.getFullYear()}&month=${currentDate.getMonth() + 1}`;
+        } else {
+            viewTsBtn.classList.add('d-none');
+        }
+    }
     
     // SYNC MAIN ACTION BUTTON FOR SUPERVISOR
     const mainBtn = document.getElementById('main_action_btn');
@@ -273,23 +442,36 @@ function updateDateLabel(direction = 'right') {
     }
 }
 
+function getStatusPillClass(status) {
+    const normalized = String(status || '').trim();
+    if (normalized === 'Approved') {
+        return { cls: 'badge-pill-approved', label: 'Approved' };
+    }
+    if (normalized === 'Need Revision' || normalized === 'Needs Revision' || normalized === 'Revision') {
+        return { cls: 'badge-pill-revision', label: 'Needs Revision' };
+    }
+    if (normalized === 'Waiting for Approval' || normalized === 'Needs Approval' || normalized === 'Waiting' || normalized === 'Pending') {
+        return { cls: 'badge-pill-needs-approval', label: 'Needs Approval' };
+    }
+    return { cls: 'badge-pill-draft', label: normalized || 'Draft' };
+}
+
+function renderStatusBadgePill(status, extraAttributes = '') {
+    const { cls, label } = getStatusPillClass(status);
+    const attrs = extraAttributes ? ` ${extraAttributes.trim()}` : '';
+    return `<span class="badge-pill-status ${cls}"${attrs}>${escapeCalendarText(label)}</span>`;
+}
+
 function updateHeaderStatusBadge(status) {
     const badge = document.getElementById('header_status_badge');
     if (!badge) return;
     if (!status || status === 'Not Submitted') {
         badge.classList.add('d-none');
+        badge.innerHTML = '';
         return;
     }
     badge.classList.remove('d-none');
-    
-    const headerBadgeStyle = 'padding: 8px 18px !important; font-size: 0.9rem !important; border-radius: 50px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.08); letter-spacing: 0.5px;';
-    if (status === 'Waiting for Approval' || status === 'Needs Approval') {
-        badge.innerHTML = `<span style="background: #DDB042; color: #FFFFFF; ${headerBadgeStyle}">Needs Approval</span>`;
-    } else if (status === 'Approved') {
-        badge.innerHTML = `<span style="background: #4A8834; color: #FFFFFF; ${headerBadgeStyle}">Approved</span>`;
-    } else if (status === 'Need Revision' || status === 'Needs Revision') {
-        badge.innerHTML = `<span style="background: #C46227; color: #FFFFFF; ${headerBadgeStyle}">Needs Revision</span>`;
-    }
+    badge.innerHTML = renderStatusBadgePill(status, 'style="padding: 8px 18px !important; font-size: 0.85rem !important;"');
 }
 
 function moveDate(offset, direction = 'right') {
@@ -298,10 +480,28 @@ function moveDate(offset, direction = 'right') {
     else currentDate.setDate(currentDate.getDate() + offset);
     
     updateDateLabel(direction);
+    syncTimesheetViewUrlState();
+
+    const editBtn = document.getElementById('btn_edit_timesheet');
+    if (editBtn && activeView === 'daily' && !window.selectedInternId) {
+        const dateStr = formatLocalDateKey(currentDate);
+        editBtn.onclick = () => window.location.href = `/Timesheet/Employee/Entry?date=${dateStr}`;
+    }
     
     if (activeView === 'monthly') renderMonthlyGrid();
     if (activeView === 'weekly') renderWeeklyGrid();
     if (activeView === 'daily') renderDailyGrid();
+}
+
+function getMonthlyDayBadgeHtml(submissionStatus, dayRemark, calendarBadgeStyle) {
+    const remark = String(dayRemark || '').trim();
+    if (submissionStatus === 'Approved' || remark === '[APPROVED]') {
+        return `<span class="badge-pill-status badge-pill-approved" ${calendarBadgeStyle}>Approved</span>`;
+    }
+    if (remark && remark !== '[APPROVED]') {
+        return `<span class="badge-pill-status badge-pill-revision" ${calendarBadgeStyle}>Needs Revision</span>`;
+    }
+    return `<span class="badge-pill-status badge-pill-needs-approval" ${calendarBadgeStyle}>Needs Approval</span>`;
 }
 
 async function renderMonthlyGrid() {
@@ -341,25 +541,19 @@ async function renderMonthlyGrid() {
 
         // Find data for this specific day from API result
         const dayData = data?.days?.find(day => {
-            const dDate = new Date(day.date);
-            return dDate.getFullYear() === y && dDate.getMonth() === m && dDate.getDate() === d;
+            const rawDate = String(day.date || day.Date || '').slice(0, 10);
+            if (rawDate === dateParam) return true;
+            const dDate = parseLocalDateKey(rawDate);
+            return Boolean(dDate) && dDate.getFullYear() === y && dDate.getMonth() === m && dDate.getDate() === d;
         });
         const holiday = holidaysByDate.get(dateParam);
+        const dayLeaves = dayData?.leaves || dayData?.Leaves || [];
         const hasWork = dayData && dayData.totalMinutes > 0;
         
+        const dayRemark = (dayData?.supervisorRemark || dayData?.SupervisorRemark || '').trim();
         let dayBadgeHtml = '';
         if (hasWork) {
-            if (submissionStatus === 'Waiting for Approval' || submissionStatus === 'Not Submitted') {
-                dayBadgeHtml = `<span class="badge-pill-status badge-pill-needs-approval" ${calendarBadgeStyle}>Needs Approval</span>`;
-            } else if (submissionStatus === 'Approved') {
-                dayBadgeHtml = `<span class="badge-pill-status badge-pill-approved" ${calendarBadgeStyle}>Approved</span>`;
-            } else if (submissionStatus === 'Need Revision') {
-                if (dayData && dayData.supervisorRemark && dayData.supervisorRemark !== '[APPROVED]') {
-                    dayBadgeHtml = `<span class="badge-pill-status badge-pill-revision" ${calendarBadgeStyle}>Needs Revision</span>`;
-                } else {
-                    dayBadgeHtml = `<span class="badge-pill-status badge-pill-approved" ${calendarBadgeStyle}>Approved</span>`;
-                }
-            }
+            dayBadgeHtml = getMonthlyDayBadgeHtml(submissionStatus, dayRemark, calendarBadgeStyle);
         }
         
         let workSummary = '';
@@ -417,12 +611,13 @@ async function renderMonthlyGrid() {
         container.innerHTML += `
             <div class="grid-cell ${isToday ? 'is-today' : ''} ${hasWork ? 'has-data' : ''}" 
                  onclick="${clickAction}"
-                 style="position: relative; cursor: pointer; padding: 12px; height: 160px; border-right: 1px solid #E1E3EA; border-bottom: 1px solid #E1E3EA;">
+                 style="position: relative; cursor: pointer; padding: 12px; min-height: 160px; height: auto; border-right: 1px solid #E1E3EA; border-bottom: 1px solid #E1E3EA;">
                 <div class="d-flex justify-content-between align-items-start mb-2">
                     <span class="cell-date-num ${isWeekend && !isToday ? 'text-danger' : ''}" style="${isToday ? 'background: #3F4254; color: white; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.9rem;' : 'font-size: 0.95rem; font-weight: 700;'}">${d}</span>
                     ${dayBadgeHtml}
                 </div>
                 ${renderCalendarHoliday(holiday)}
+                ${renderCalendarLeaves(dayLeaves)}
                 ${workSummary}
             </div>`;
     }
@@ -447,7 +642,7 @@ async function renderWeeklyGrid() {
     // Loading State
     tableBody.innerHTML = '<tr><td colspan="9" class="text-center p-10"><div class="spinner-border text-danger" role="status"></div></td></tr>';
 
-    const dateStr = currentDate.toISOString().split('T')[0];
+    const dateStr = formatLocalDateKey(currentDate);
     const targetParam = window.selectedInternId ? `&targetEmployeeId=${window.selectedInternId}` : '';
     const weekDates = Array.from({ length: 7 }, (_, index) => {
         const date = new Date(currentDate);
@@ -469,8 +664,9 @@ async function renderWeeklyGrid() {
     tableBody.innerHTML = data.days.map((day, i) => {
         const d = new Date(currentDate);
         d.setDate(currentDate.getDate() + i);
-        const dKey = d.toISOString().split('T')[0];
+        const dKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         const holidayNotice = renderCalendarHoliday(holidaysByDate.get(dKey));
+        const leaveNotice = renderCalendarLeaves(day.leaves || day.Leaves, { compact: true });
         
         const isWeekend = (d.getDay() === 0 || d.getDay() === 6);
         const hasActualRemark = day.hasComment === true || (day.remark && day.remark !== '' && day.remark !== 'OFF' && day.remark !== 'HOLIDAY' && day.remark !== 'PERSONAL LEAVE');
@@ -483,19 +679,8 @@ async function renderWeeklyGrid() {
         // Status badge
         let statusBadge = '';
         if (day.status) {
-            let bgCol = '#B5B5C3';
-            let textCol = '#FFFFFF';
-        
-            if (day.status === 'Waiting for Approval' || day.status === 'Needs Approval') {
-                bgCol = '#DDB042';
-            } else if (day.status === 'Approved') {
-                bgCol = '#4A8834';
-            } else if (day.status === 'Need Revision' || day.status === 'Needs Revision') {
-                bgCol = '#C46227';
-            }
-
-            statusBadge = `<span class="badge rounded-pill" style="background-color: ${bgCol}; color: ${textCol}; font-weight: 600; padding: 6px 14px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); letter-spacing: 0.4px;">${day.status}</span>`;
-    }
+            statusBadge = renderStatusBadgePill(day.status);
+        }
 
         // Projects
         const projectsHtml = day.projects && day.projects.length > 0 ? day.projects.join('<br>') : (day.remark === 'OFF' || day.remark === 'HOLIDAY' || day.remark === 'PERSONAL LEAVE' ? `<span class="text-gray-500 fw-bolder" style="letter-spacing: 0.5px">${day.remark}</span>` : '-');
@@ -522,6 +707,7 @@ async function renderWeeklyGrid() {
                 <td class="py-5"><span class="text-gray-600 fw-bold">${day.date}</span></td>
                 <td colspan="6" class="text-center py-5">
                     ${holidayNotice}
+                    ${leaveNotice}
                     <span class="text-muted fw-bold d-inline-flex align-items-center justify-content-center" style="font-style: italic; background: #F9F9F9; padding: 8px 18px; border-radius: 50px; border: 1px dashed #E1E3EA; transition: all 0.2s;" onmouseover="this.style.background='#F1F3F8'; this.style.color='#181C32'" onmouseout="this.style.background='#F9F9F9'; this.style.color='#6C757D'">
                         <i class="bi bi-plus-circle me-2"></i>No entry. Click to fill timesheet
                     </span>
@@ -539,7 +725,7 @@ async function renderWeeklyGrid() {
             <td class="text-start py-5"><span class="text-dark fw-bold d-block" style="line-height: 1.6;">${appsHtml}</span></td>
             <td class="text-start py-5"><span class="text-dark fw-bold d-block" style="line-height: 1.6; max-width: 250px;">${tasksHtml}</span></td>
             <td class="text-start py-5"><span class="text-dark fw-bold d-block" style="line-height: 1.6;">${locationsHtml}</span></td>
-            <td class="text-center py-5">${holidayNotice}${remarkHtml}</td>
+            <td class="text-center py-5">${holidayNotice}${leaveNotice}${remarkHtml}</td>
         </tr>`;
     }).join('');
 }
@@ -555,7 +741,7 @@ async function renderDailyGrid() {
         thead.style.display = '';
     }
 
-    const dateStr = currentDate.toISOString().split('T')[0];
+    const dateStr = formatLocalDateKey(currentDate);
     const targetParam = window.selectedInternId ? `&targetEmployeeId=${window.selectedInternId}` : '';
     const [data, holidayList] = await Promise.all([
         fetchAPI(`timesheet/daily?date=${dateStr}${targetParam}`),
@@ -567,6 +753,9 @@ async function renderDailyGrid() {
         name: holiday.holidayName || holiday.HolidayName || 'Holiday',
         description: holiday.description || holiday.Description || ''
     } : null);
+    const leaveBanner = renderDailyLeaveBanner(data?.leaves || data?.Leaves, {
+        allowEntryHint: !window.selectedInternId
+    });
 
     updateHeaderStatusBadge(data?.submissionStatus);
 
@@ -594,6 +783,7 @@ async function renderDailyGrid() {
                         <i class="bi bi-exclamation-triangle-fill" style="font-size: 2.8rem; color: #B8474E;"></i>
                         <h4 class="mt-4 fw-bolder" style="color: #3F4254; font-size: 1.15rem;">Daily Activities Not Found</h4>
                         ${holidayNotice}
+                        ${leaveBanner}
                         <p class="text-muted mt-2 mb-0" style="font-size: 0.95rem; font-weight: 500;">No activities recorded for this date. Please log your tasks to<br>proceed.</p>
                     </div>
                 </td>
@@ -616,8 +806,8 @@ async function renderDailyGrid() {
         </tr>
     `).join('');
 
-    if (holidayNotice) {
-        rowsHtml = `<tr><td colspan="6" class="p-4">${holidayNotice}</td></tr>${rowsHtml}`;
+    if (holidayNotice || leaveBanner) {
+        rowsHtml = `<tr><td colspan="6" class="p-4">${holidayNotice}${leaveBanner}</td></tr>${rowsHtml}`;
     }
 
     if (data.supervisorRemark && data.supervisorRemark !== '[APPROVED]') {
@@ -838,9 +1028,28 @@ function selectAiaOption(option) {
     trigger.classList.remove('active');
 }
 
+function renderEmptyEntryPlaceholder(tbody) {
+    if (!tbody) return;
+    tbody.innerHTML = `<tr class="empty-entry-row"><td colspan="7" class="text-center py-8 text-muted fw-semibold">All entries removed. Click <strong>Save Timesheet</strong> to clear this day's log, or click <strong>Add Entry</strong> to add a task.</td></tr>`;
+}
+
+function removeLogEntryRow(button) {
+    const tbody = document.getElementById('log_entry_tbody');
+    const row = button?.closest('tr');
+    if (row) row.remove();
+    calculateTotalLogHours();
+    if (tbody) {
+        const remainingRows = tbody.querySelectorAll('tr:not(.mock-off-row):not(.empty-entry-row)');
+        if (remainingRows.length === 0) {
+            renderEmptyEntryPlaceholder(tbody);
+        }
+    }
+}
+
 function addNewLogEntry(existingData = null) {
     const tbody = document.getElementById('log_entry_tbody');
     if (!tbody) return;
+    tbody.querySelectorAll('.empty-entry-row').forEach(r => r.remove());
 
     const projectHtml = (window.projectsList || []).map(p => 
         `<div class="aia-select-option ${existingData && existingData.projectId == p.id ? 'selected' : ''}" 
@@ -889,7 +1098,7 @@ function addNewLogEntry(existingData = null) {
             </div>
         </td>
         <td class="p-4 text-center">
-            <button class="btn btn-icon btn-light-danger btn-sm rounded-circle h-35px w-35px" onclick="this.closest('tr').remove(); calculateTotalLogHours();"><i class="bi bi-trash-fill"></i></button>
+            <button class="btn btn-icon btn-light-danger btn-sm rounded-circle h-35px w-35px" onclick="removeLogEntryRow(this)"><i class="bi bi-trash-fill"></i></button>
         </td>
     `;
     tbody.appendChild(row);
@@ -930,9 +1139,9 @@ async function initEntryPage() {
 
     const urlParams = new URLSearchParams(window.location.search);
     let dateStr = urlParams.get('date');
-    if (!dateStr) dateStr = new Date().toISOString().split('T')[0];
+    if (!dateStr) dateStr = formatLocalDateKey(new Date());
 
-    const targetDate = new Date(dateStr);
+    const targetDate = parseLocalDateKey(dateStr) || new Date(dateStr);
     const englishDays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     const englishMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -971,6 +1180,20 @@ async function initEntryPage() {
                 workEntries.forEach(entry => addNewLogEntry(entry));
             } else {
                 addNewLogEntry();
+            }
+        }
+
+        const leaveContainer = document.getElementById('entry_leave_info_container');
+        if (leaveContainer) {
+            const leaveBannerHtml = renderDailyLeaveBanner(dailyData.leaves || dailyData.Leaves || [], {
+                allowEntryHint: true
+            });
+            if (leaveBannerHtml) {
+                leaveContainer.innerHTML = leaveBannerHtml;
+                leaveContainer.style.display = 'block';
+            } else {
+                leaveContainer.innerHTML = '';
+                leaveContainer.style.display = 'none';
             }
         }
 
@@ -1067,7 +1290,7 @@ async function fetchAPI(endpoint, options = {}) {
 
 
     try {
-        const token = window.aiaAuth?.get()?.token || localStorage.getItem('aia_jwt_token');
+        const token = window.aiaAuth?.get()?.token || window.aiaAuth?.getToken?.() || localStorage.getItem('aia_jwt_token');
         const response = await fetch(`${API_BASE_URL}/${endpoint}`, {
             ...options,
             signal: controller.signal,
@@ -1117,42 +1340,54 @@ async function fetchAPI(endpoint, options = {}) {
     }
 }
 
-function getEmployeeTimesheetReturnUrl() {
-    const dashboardUrl = '/Timesheet/Employee/Dashboard';
-    if (!document.referrer) return dashboardUrl;
+function getEmployeeTimesheetReturnUrl(fallbackUrl = '/Timesheet/Employee/Management') {
+    if (typeof window.getTimesheetPreviousUrl === 'function') {
+        return window.getTimesheetPreviousUrl(fallbackUrl);
+    }
+
+    const safeFallback = (typeof fallbackUrl === 'string' && fallbackUrl.toLowerCase().startsWith('/timesheet/employee'))
+        ? fallbackUrl
+        : '/Timesheet/Employee/Management';
+    if (!document.referrer) return safeFallback;
 
     try {
         const previousPage = new URL(document.referrer);
-        if (previousPage.origin !== window.location.origin || previousPage.pathname === window.location.pathname) {
-            return dashboardUrl;
+        if (previousPage.origin !== window.location.origin
+            || previousPage.pathname === window.location.pathname
+            || !previousPage.pathname.toLowerCase().startsWith('/timesheet/employee')) {
+            return safeFallback;
         }
 
         return `${previousPage.pathname}${previousPage.search}${previousPage.hash}`;
     } catch (error) {
         console.error('Unable to determine the previous timesheet page:', error);
-        return dashboardUrl;
+        return safeFallback;
     }
 }
 
-function returnToEmployeeTimesheetPreviousPage() {
-    window.location.href = getEmployeeTimesheetReturnUrl();
+function returnToEmployeeTimesheetPreviousPage(fallbackUrl = '/Timesheet/Employee/Management') {
+    if (typeof window.timesheetGoBack === 'function') {
+        window.timesheetGoBack(fallbackUrl);
+        return;
+    }
+    window.location.href = getEmployeeTimesheetReturnUrl(fallbackUrl);
 }
 
 async function saveDailyTimesheet() {
     const urlParams = new URLSearchParams(window.location.search);
     let dateStr = urlParams.get('date');
     if (!dateStr) {
-        dateStr = new Date().toISOString().split('T')[0];
+        dateStr = formatLocalDateKey(new Date());
     }
 
     const dayType = document.getElementById('day_type_select')?.value
         || document.querySelector('input[name="day_type"]:checked')?.value
         || 'working';
-    const rows = document.querySelectorAll('#log_entry_tbody tr');
+    const rows = document.querySelectorAll('#log_entry_tbody tr:not(.mock-off-row):not(.empty-entry-row)');
     let entries = [];
     let totalMinutes = 0;
 
-    // IF WORKING: Validate rows
+    // IF WORKING: Validate rows when present; allow saving 0 rows to clear the day's entries.
     if (dayType === 'working') {
     for (const row of rows) {
         const durationStr = row.querySelector('.duration-trigger')?.value || "00h 00m";
@@ -1208,12 +1443,6 @@ async function saveDailyTimesheet() {
     if (totalMinutes > 1440) {
         app.loading.hide();
         showToast("Total daily duration cannot exceed 24 hours.", 'error');
-        return;
-    }
-
-    if (entries.length === 0) {
-        app.loading.hide();
-        showToast("At least one entry is required to save.", 'error');
         return;
     }
     } else {
@@ -1591,7 +1820,7 @@ function renderTaskDaySelector() {
         d.setDate(start.getDate() + i);
         
         const isSelected = d.toDateString() === selectedTaskDate.toDateString();
-        const dateKey = d.toISOString().split('T')[0];
+        const dateKey = formatLocalDateKey(d);
         
         // Use real tasks to show status indicators if available
         // dashboardData is likely available globally from initDashboard
@@ -1636,7 +1865,7 @@ async function confirmNewTask() {
 
     const payload = {
         taskName: taskName,
-        dueDate: selectedTaskDate.toISOString().split('T')[0],
+        dueDate: formatLocalDateKey(selectedTaskDate),
         priority: selectedPriority
     };
 
@@ -1663,6 +1892,7 @@ async function confirmNewTask() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    applyInitialTimesheetQueryParams();
     // Dispatch inits
     setTimeout(() => {
         if (document.getElementById('monthly_grid_container') && !document.getElementById('intern_list_dropdown')) renderCurrentState();
@@ -1683,45 +1913,5 @@ function showReviewModal() {
         let modal = bootstrap.Modal.getInstance(modalEl);
         if (!modal) modal = new bootstrap.Modal(modalEl);
         modal.show();
-    }
-}
-
-async function submitTimesheetApproval() {
-    const check = document.getElementById('certify_check');
-    if (!check) return;
-    
-    if (!check.checked) {
-        Swal.fire({
-            title: 'Certification Required',
-            text: 'Please check the box to certify that your logs are accurate.',
-            icon: 'warning',
-            confirmButtonColor: '#D31145'
-        });
-        return;
-    }
-
-    const payload = {
-        year: currentDate.getFullYear(),
-        month: currentDate.getMonth() + 1
-    };
-
-    const res = await fetchAPI('timesheet/submit', {
-        method: 'POST',
-        body: JSON.stringify(payload)
-    });
-
-    if (res) {
-        const modalEl = document.getElementById('modal_review_submit');
-        const modal = bootstrap.Modal.getInstance(modalEl);
-        if (modal) modal.hide();
-
-        Swal.fire({
-            title: 'Successfully Submitted!',
-            text: 'Your work logs have been sent to your supervisor for review.',
-            icon: 'success',
-            confirmButtonColor: '#D31145'
-        }).then(() => {
-            window.location.reload();
-        });
     }
 }

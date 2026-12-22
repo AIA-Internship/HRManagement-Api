@@ -144,7 +144,6 @@
 
     async function handleMockLogin(e) {
         e.preventDefault();
-
         const emailEl = document.getElementById("loginEmail");
         const passEl = document.getElementById("loginPassword");
         const email = emailEl.value.trim();
@@ -169,8 +168,8 @@
             const result = await response.json();
 
             // Unwrap MediatR / Result pattern response structure
-            const tokenDto = result?.value || result?.content || result?.data || result;
-            const token = tokenDto?.accessToken || tokenDto?.token || tokenDto?.AccessToken;
+            const tokenDto = result?.value || result?.content || result?.Content || result?.data || result?.Data || result;
+            const token = tokenDto?.accessToken || tokenDto?.AccessToken || tokenDto?.token || tokenDto?.Token;
 
             if (response.ok && token) {
                 const payload = parseJwt(token);

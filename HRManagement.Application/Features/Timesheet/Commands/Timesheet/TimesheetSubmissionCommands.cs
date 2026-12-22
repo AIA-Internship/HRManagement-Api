@@ -38,7 +38,7 @@ public class SubmitTimesheetCommand(SubmitTimesheetRequestDto requestDto)
             if (missingDays.Count > 0)
             {
                 var missingDisplay = string.Join(", ", missingDays.Take(5).Select(d => d.ToString("dd MMM yyyy")));
-                return ApiHelperResponse.Failed<string>($"Pengajuan gagal karena terdapat {missingDays.Count} hari kerja tanpa entitas: {missingDisplay}.");
+                return TimesheetApiResponse.Failed<string>($"Pengajuan gagal karena terdapat {missingDays.Count} hari kerja tanpa entitas: {missingDisplay}.");
             }
  
             var existing = await submissionRepository.GetSubmissionAsync(employeeId, dto.Year, dto.Month);
@@ -50,7 +50,7 @@ public class SubmitTimesheetCommand(SubmitTimesheetRequestDto requestDto)
             }
             else
             {
-                if (existing.Status == 1) return ApiHelperResponse.Failed<string>("Timesheet sudah disetujui dan tidak dapat dikirim ulang.");
+                if (existing.Status == 1) return TimesheetApiResponse.Failed<string>("Timesheet sudah disetujui dan tidak dapat dikirim ulang.");
                 existing.Resubmit(actionerId);
                 await submissionRepository.UpdateAsync(existing);
                 submission = existing;
@@ -59,12 +59,12 @@ public class SubmitTimesheetCommand(SubmitTimesheetRequestDto requestDto)
             await submissionRepository.SaveChangesAsync();
             if (existing != null)
             {
-                await submissionRepository.SaveDayCommentsAsync(existing.Id, []);
+                await submissionRepository.SaveDayCommentsAsync(existing.Id, [], actionerId);
             }
 
             await TryNotifySupervisorsAsync(employeeId, actionerId, submission, cancellationToken);
 
-            return ApiHelperResponse.Success("Timesheet submitted successfully.", "Success");
+            return TimesheetApiResponse.Success("Timesheet submitted successfully.", "Success");
         }
 
         private async Task TryNotifySupervisorsAsync(
@@ -186,7 +186,7 @@ public class SubmitTimesheetCommand(SubmitTimesheetRequestDto requestDto)
                 }
             }
 
-            return activeSupervisors;
+            return [];
         }
 
         private static string Truncate(string value, int maxLength) =>
@@ -225,15 +225,18 @@ public class ApproveTimesheetCommand(ApproveTimesheetRequestDto requestDto)
             var dto = command.RequestDto;
 
             var submission = await submissionRepository.GetByIdAsync(dto.SubmissionId);
-            if (submission == null) return ApiHelperResponse.Failed<string>("Submission not found.");
+            if (submission == null) return TimesheetApiResponse.Failed<string>("Submission not found.");
 
             // Security Check
             var intern = await appDbContext.Employee
                 .Include(e => e.Role)
+                .Include(e => e.EmploymentInformation)
                 .AsNoTracking()
                 .FirstOrDefaultAsync(e => e.Id == submission.EmployeeId, cancellationToken);
-            if (!TimesheetApprovalScope.IsActiveEmployee(intern)) return ApiHelperResponse.Failed<string>("Only active employees can be approved.");
-            if (submission.Status != 0) return ApiHelperResponse.Failed<string>("Only 'Waiting for Approval' can be approved.");
+            if (!TimesheetApprovalScope.IsActiveEmployee(intern)) return TimesheetApiResponse.Failed<string>("Only active employees can be approved.");
+            if (!await TimesheetSupervisorScope.CanSupervisorAccessEmployeeAsync(appDbContext, currentUserService, intern!.Id, cancellationToken))
+                return TimesheetApiResponse.Failed<string>("Access denied. You can only review or approve timesheets for your assigned employees.");
+            if (submission.Status != 0) return TimesheetApiResponse.Failed<string>("Only 'Waiting for Approval' can be approved.");
 
             var entries = await appDbContext.TimesheetEntries
                 .AsNoTracking()
@@ -255,14 +258,14 @@ public class ApproveTimesheetCommand(ApproveTimesheetRequestDto requestDto)
                 holidays);
             if (!TimesheetMonthlyApproval.IsFullyApproved(expectedWorkingDays, comments))
             {
-                return ApiHelperResponse.Failed<string>("All required working days must be individually approved before the month can be approved.");
+                return TimesheetApiResponse.Failed<string>("All required working days must be individually approved before the month can be approved.");
             }
 
             submission.Approve(supervisorId, actionerId);
             await submissionRepository.UpdateAsync(submission);
             await appDbContext.SaveChangesAsync(cancellationToken);
 
-            return ApiHelperResponse.Success("Timesheet approved successfully.", "Approved");
+            return TimesheetApiResponse.Success("Timesheet approved successfully.", "Approved");
         }
     }
 }
@@ -290,15 +293,18 @@ public class GiveRevisionCommand(GiveRevisionRequestDto requestDto)
             var dto = command.RequestDto;
 
             var submission = await submissionRepository.GetByIdAsync(dto.SubmissionId);
-            if (submission == null) return ApiHelperResponse.Failed<string>("Submission not found.");
+            if (submission == null) return TimesheetApiResponse.Failed<string>("Submission not found.");
 
             // Security Check
             var intern = await appDbContext.Employee
                 .Include(e => e.Role)
+                .Include(e => e.EmploymentInformation)
                 .AsNoTracking()
                 .FirstOrDefaultAsync(e => e.Id == submission.EmployeeId, cancellationToken);
-            if (!TimesheetApprovalScope.IsActiveEmployee(intern)) return ApiHelperResponse.Failed<string>("Only active employees can be reviewed.");
-            if (submission.Status != 0) return ApiHelperResponse.Failed<string>("Revision can only be given to 'Waiting for Approval' status.");
+            if (!TimesheetApprovalScope.IsActiveEmployee(intern)) return TimesheetApiResponse.Failed<string>("Only active employees can be reviewed.");
+            if (!await TimesheetSupervisorScope.CanSupervisorAccessEmployeeAsync(appDbContext, currentUserService, intern!.Id, cancellationToken))
+                return TimesheetApiResponse.Failed<string>("Access denied. You can only review or approve timesheets for your assigned employees.");
+            if (submission.Status != 0) return TimesheetApiResponse.Failed<string>("Revision can only be given to 'Waiting for Approval' status.");
 
             submission.GiveRevision(supervisorId, dto.OverallNote, actionerId);
             await submissionRepository.UpdateAsync(submission);
@@ -313,10 +319,10 @@ public class GiveRevisionCommand(GiveRevisionRequestDto requestDto)
                         return new TimesheetDayComment(submission.Id, parsedDate, dc.Comment, actionerId);
                     }).ToList();
 
-                await submissionRepository.SaveDayCommentsAsync(submission.Id, dayComments);
+                await submissionRepository.SaveDayCommentsAsync(submission.Id, dayComments, actionerId);
             }
 
-            return ApiHelperResponse.Success("Revision note sent successfully.", "Need Revision");
+            return TimesheetApiResponse.Success("Revision note sent successfully.", "Need Revision");
         }
     }
 }
@@ -345,16 +351,21 @@ public class SubmitSupervisorReviewCommand(SubmitSupervisorReviewRequestDto requ
             var actionerId = currentUserService.UserId;
             var dto = command.RequestDto;
 
-            var submission = await submissionRepository.GetByIdAsync(dto.SubmissionId);
+            var submission = command.RequestDto.SubmissionId > 0
+                ? await submissionRepository.GetByIdAsync(dto.SubmissionId)
+                : await submissionRepository.GetSubmissionAsync(dto.EmployeeId, dto.Year, dto.Month);
 
             var employeeId = submission?.EmployeeId ?? dto.EmployeeId;
             var intern = await appDbContext.Employee
                 .Include(e => e.Role)
+                .Include(e => e.EmploymentInformation)
                 .AsNoTracking()
                 .FirstOrDefaultAsync(e => e.Id == employeeId, cancellationToken);
-            if (!TimesheetApprovalScope.IsActiveEmployee(intern)) return ApiHelperResponse.Failed<string>("Only active employees can be reviewed.");
+            if (!TimesheetApprovalScope.IsActiveEmployee(intern)) return TimesheetApiResponse.Failed<string>("Only active employees can be reviewed.");
+            if (!await TimesheetSupervisorScope.CanSupervisorAccessEmployeeAsync(appDbContext, currentUserService, intern!.Id, cancellationToken))
+                return TimesheetApiResponse.Failed<string>("Access denied. You can only review or approve timesheets for your assigned employees.");
 
-            // Create a virtual submission if none exists but we are reviewing "anytime"
+            // Create a virtual submission only when none exists for that (employee, year, month)
             if (submission == null && dto.SubmissionId == 0)
             {
                 submission = new TimesheetSubmission(employeeId, dto.Year, dto.Month, actionerId);
@@ -362,10 +373,12 @@ public class SubmitSupervisorReviewCommand(SubmitSupervisorReviewRequestDto requ
                 await appDbContext.SaveChangesAsync(cancellationToken);
             }
             
-            if (submission == null) return ApiHelperResponse.Failed<string>("Submission not found.");
+            if (submission == null) return TimesheetApiResponse.Failed<string>("Submission not found.");
 
             var existingComments = await submissionRepository.GetCommentsBySubmissionAsync(submission.Id);
-            var commentsByDate = existingComments.ToDictionary(comment => comment.CommentDate);
+            var commentsByDate = existingComments.ToDictionary(
+                comment => comment.CommentDate,
+                comment => new TimesheetDayComment(submission.Id, comment.CommentDate, comment.Comment, actionerId));
             foreach (var review in dto.ReviewedDays)
             {
                 if (!DateOnly.TryParseExact(review.Date, "yyyy-MM-dd", out var date))
@@ -373,15 +386,7 @@ public class SubmitSupervisorReviewCommand(SubmitSupervisorReviewRequestDto requ
                     continue;
                 }
 
-                if (commentsByDate.TryGetValue(date, out var existingComment))
-                {
-                    existingComment = new TimesheetDayComment(submission.Id, date, review.Comment, actionerId);
-                    commentsByDate[date] = existingComment;
-                }
-                else
-                {
-                    commentsByDate.Add(date, new TimesheetDayComment(submission.Id, date, review.Comment, actionerId));
-                }
+                commentsByDate[date] = new TimesheetDayComment(submission.Id, date, review.Comment, actionerId);
             }
 
             var reviewComments = commentsByDate.Values.ToList();
@@ -423,7 +428,7 @@ public class SubmitSupervisorReviewCommand(SubmitSupervisorReviewRequestDto requ
 
             if (reviewComments.Count > 0)
             {
-                await submissionRepository.SaveDayCommentsAsync(submission.Id, reviewComments);
+                await submissionRepository.SaveDayCommentsAsync(submission.Id, reviewComments, actionerId);
             }
 
             var resultMessage = needsRevision
@@ -431,7 +436,7 @@ public class SubmitSupervisorReviewCommand(SubmitSupervisorReviewRequestDto requ
                 : fullyApproved
                     ? "The full monthly timesheet has been approved."
                     : "Review saved. The monthly timesheet remains pending until every working day is approved.";
-            return ApiHelperResponse.Success(resultMessage, resultMessage);
+            return TimesheetApiResponse.Success(resultMessage, resultMessage);
         }
     }
 

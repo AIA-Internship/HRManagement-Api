@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using Microsoft.AspNetCore.Http;
 using HRManagement.Domain.Models.Payload.EmployeeDtos.Queries.Dto;
@@ -35,7 +36,7 @@ public class GetLookupValuesQueryHandler(IApplicationDbContext dbContext) : IReq
             );
         }
 
-        return ApiHelperResponse.Success($"Retrieved {request.Category} successfully", lookupData);
+        return TimesheetApiResponse.Success($"Retrieved {request.Category} successfully", lookupData);
     }
 }
 

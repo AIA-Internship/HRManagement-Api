@@ -32,21 +32,30 @@
 
 <script>
     // Set the role before painting the menu to avoid briefly showing another role's links.
-    const user = window.aiaAuth?.getUserInfo();
-    const role = user?.role
-        || user?.roles
-        || user?.Role
-        || user?.["http://schemas.microsoft.com/ws/2008/06/identity/claims/role"]
-        || user?.["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/role"];
-    const roleValue = Array.isArray(role) ? role[0] : role;
-    const normalizedRole = typeof roleValue === "string" ? roleValue.trim().toLowerCase() : "";
-    const menuRole = normalizedRole === "supervisor"
-        ? "supervisor"
-        : normalizedRole === "employee"
-            ? "employee"
-            : "unknown";
+    (function() {
+        try {
+            const user = window.aiaAuth ? window.aiaAuth.getUserInfo() : null;
+            const role = user?.role
+                || user?.roles
+                || user?.Role
+                || user?.["http://schemas.microsoft.com/ws/2008/06/identity/claims/role"]
+                || user?.["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/role"]
+                || "";
+            const roleValue = Array.isArray(role) ? role[0] : role;
+            const normalizedRole = typeof roleValue === "string" ? roleValue.trim().toLowerCase() : String(roleValue || "").trim().toLowerCase();
+            const roleId = String(user?.role_id ?? "").trim();
 
-    document.documentElement.setAttribute('data-user-role', menuRole);
+            const menuRole = (normalizedRole === "supervisor" || normalizedRole === "0" || roleId === "0")
+                ? "supervisor"
+                : (normalizedRole === "employee" || normalizedRole === "intern")
+                    ? "employee"
+                    : "unknown";
+
+            document.documentElement.setAttribute('data-user-role', menuRole);
+        } catch (e) {
+            document.documentElement.setAttribute('data-user-role', 'unknown');
+        }
+    })();
 </script>
 
 <div id="kt_app_sidebar" class="app-sidebar flex-column" data-kt-drawer="true" data-kt-drawer-name="app-sidebar" data-kt-drawer-activate="{default: true, lg: false}" data-kt-drawer-overlay="true" data-kt-drawer-width="225px" data-kt-drawer-direction="start" data-kt-drawer-toggle="#kt_app_sidebar_mobile_toggle">
@@ -124,6 +133,22 @@
                         </div>
                     </div>
 
+
+
+
+                    <!-- Leave Menu -->
+                    <div class="menu-item">
+                        <a class="menu-link @(currentPath == "/Leave/Employee/Dashboard" ? "active" : "")"
+                           href="/Leave/Employee/Dashboard">
+
+                                <span class="menu-icon">
+                                    <i class="bi bi-person fs-3"></i>
+                                </span>
+                            <span class="menu-title">Leave</span>
+                        </a>
+                    </div>
+
+
                     <!-- Timesheet Submenu -->
                     <div data-kt-menu-trigger="click" class="menu-item menu-accordion @(isEmployeeTimesheetPage ? "here show" : "")">
                         <span class="menu-link">
@@ -172,6 +197,17 @@
                                     <i class="bi bi-grid fs-3"></i>
                                 </span>
                                 <span class="menu-title" style="font-size: 1.1rem; font-weight: 600;">Dashboard</span>
+                            </a>
+                        </div>
+
+                        <!-- Leave Menu -->
+                        <div class="menu-item">
+                            <a class="menu-link @(currentPath.StartsWith("/Leave/Supervisor", StringComparison.OrdinalIgnoreCase) ? "active" : "")"
+                               href="/Leave/Supervisor/Dashboard">
+                                <span class="menu-icon">
+                                    <i class="bi bi-person fs-3"></i>
+                                </span>
+                                <span class="menu-title">Leave</span>
                             </a>
                         </div>
 

@@ -19,7 +19,8 @@
                 Subtitle = "Work activities for <span id='entry_date_label' class='fw-boldest text-brand'>...</span>",
                 Breadcrumbs = new List<BreadcrumbItem> {
                     new BreadcrumbItem { Title = "Timesheet", Url = "/Timesheet/Employee/Dashboard" },
-                    new BreadcrumbItem { Title = "Daily Log" }
+                    new BreadcrumbItem { Title = "Daily Log", Url = "/Timesheet/Employee/Management" },
+                    new BreadcrumbItem { Title = "Daily Entry" }
                 },
                 RenderActions = Html.Raw(@"
                     <div class='d-flex align-items-center gap-3'>
@@ -37,7 +38,8 @@
                 ")
             })
 
-            <!-- THE MAIN LOG ENTRY TABLE -->
+            <!-- LEAVE & SUPERVISOR NOTICE CONTAINERS -->
+            <div id="entry_leave_info_container" class="mb-4" style="display:none;"></div>
             <div id="entry_supervisor_remark_container" class="mb-4" style="display:none;"></div>
 
             <div class="entry-table-wrap mb-10">
@@ -111,7 +113,7 @@
                                 </div>
                             </td>
                             <td class="p-4 text-center">
-                                <button class="btn btn-icon btn-light-danger btn-sm rounded-circle h-35px w-35px" onclick="this.closest('tr').remove();">
+                                <button class="btn btn-icon btn-light-danger btn-sm rounded-circle h-35px w-35px" onclick="removeLogEntryRow ? removeLogEntryRow(this) : this.closest('tr').remove();">
                                     <i class="bi bi-trash-fill"></i>
                                 </button>
                             </td>
@@ -166,6 +168,7 @@
     <script>
         window.timesheetApiBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize((Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7089").TrimEnd('/')));
     </script>
+    <script src="~/apps/modules/timesheet/js/timesheet-navigation.js" asp-append-version="true"></script>
     <script src="~/apps/modules/timesheet/js/timesheet-management.js" asp-append-version="true"></script>
     <script>
         // Keep working row DOM nodes intact when switching between workday and day off.
@@ -213,14 +216,14 @@
                 if (normalized === 'working') {
                     if (tfoot) tfoot.style.display = '';
 
-                    tbody.querySelectorAll('.mock-off-row').forEach(r => r.remove());
+                    tbody.querySelectorAll('.mock-off-row, .empty-entry-row').forEach(r => r.remove());
 
                     if (stashedWorkingNodes.length > 0) {
                         tbody.replaceChildren(...stashedWorkingNodes);
                         stashedWorkingNodes = [];
                     } else {
                         const remainingWorkingRows = Array.from(tbody.children)
-                            .filter(el => el.tagName === 'TR' && !el.classList.contains('mock-off-row'));
+                            .filter(el => el.tagName === 'TR' && !el.classList.contains('mock-off-row') && !el.classList.contains('empty-entry-row'));
                         if (remainingWorkingRows.length === 0) {
                             if (typeof window.addNewLogEntry === 'function') {
                                 window.addNewLogEntry();
@@ -241,7 +244,7 @@
 
                     if (!alreadyOff) {
                         const currentWorkingRows = Array.from(tbody.children)
-                            .filter(el => el.tagName === 'TR' && !el.classList.contains('mock-off-row'));
+                            .filter(el => el.tagName === 'TR' && !el.classList.contains('mock-off-row') && !el.classList.contains('empty-entry-row'));
 
                         if (currentWorkingRows.length > 0) {
                             currentWorkingRows.forEach(row => row.remove());

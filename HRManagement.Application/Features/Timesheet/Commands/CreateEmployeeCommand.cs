@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using HRManagement.Domain.Models.Payload.EmployeeDtos.Commands.Dto;
 using HRManagement.Application.Interfaces;
@@ -96,7 +97,7 @@ public class CreateEmployeeCommand(CreateEmployeeRequestDto commandDto) : IReque
             
             await employeeRepository.AddAsync(employee, cancellationToken);
 
-            return ApiHelperResponse.Success<string>("Employee and Users Account created successfully", "Success");
+            return TimesheetApiResponse.Success<string>("Employee and Users Account created successfully", "Success");
         }
 
         private static async Task<string> GenerateNextDisplayId(IEmployeeRepository repository)

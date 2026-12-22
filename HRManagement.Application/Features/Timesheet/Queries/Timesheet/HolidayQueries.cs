@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using Microsoft.AspNetCore.Http;
 using HRManagement.Application.Interfaces;
@@ -72,7 +73,7 @@ public class HolidayQueries(int year, int month) : IRequest<ApiResponse<List<HRM
                 Description = h.Description
             }).ToList();
 
-            return ApiHelperResponse.Success<List<HRManagement.Domain.Models.Payload.TimesheetDtos.Queries.Dto.HolidayDto>>("Holidays retrieved successfully.", holidayDtos);
+            return TimesheetApiResponse.Success<List<HRManagement.Domain.Models.Payload.TimesheetDtos.Queries.Dto.HolidayDto>>("Holidays retrieved successfully.", holidayDtos);
         }
     }
 }

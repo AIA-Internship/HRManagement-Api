@@ -1,3 +1,5 @@
+using HRManagement.Api.Application.Interfaces;
+using HRManagement.Application;
 using HRManagement.Application.Auth.Permissions;
 using HRManagement.Application.Behaviors;
 using HRManagement.Application.Features.Timesheet;
@@ -18,6 +20,7 @@ using MediatR;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Azure;
+using System.Diagnostics.Contracts;
 
 namespace HRManagement.Api.Extensions
 {
@@ -25,7 +28,9 @@ namespace HRManagement.Api.Extensions
     {
         public static IServiceCollection RegisterServices(this IServiceCollection services, IConfiguration configuration)
         {
-            var applicationAssembly = typeof(Application.AssemblyReference).Assembly;
+            Contract.Assert(configuration != null);
+
+            var applicationAssembly = typeof(HRManagement.Application.AssemblyReference).Assembly;
 
             services.AddMediatR(cfg =>
             {
@@ -56,11 +61,13 @@ namespace HRManagement.Api.Extensions
             services.AddScoped<ILookupRepository, LookupRepository>();
             services.AddScoped<IRequestRepository, RequestRepository>();
             services.AddScoped<IUserRepository, UserRepository>();
+            services.AddScoped<ILeaveRepository, LeaveRepository>();
             services.AddScoped<ITimesheetProjectRepository, TimesheetProjectRepository>();
             services.AddScoped<ITimesheetEntryRepository, TimesheetEntryRepository>();
             services.AddScoped<ITimesheetSubmissionRepository, TimesheetSubmissionRepository>();
             services.AddScoped<ITodoTaskRepository, TodoTaskRepository>();
 
+            // 3. Authorization
             services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
             services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 

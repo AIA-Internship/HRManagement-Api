@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using HRManagement.Domain.Models.Payload.EmployeeDtos.Queries;
 using HRManagement.Domain.Models.Payload.EmployeeDtos.Queries.Dto;
@@ -32,7 +33,7 @@ public class GetEmployeeAttachmentsHandler : IRequestHandler<GetEmployeeAttachme
             })
             .ToListAsync(cancellationToken);
 
-        return ApiHelperResponse.Success("Attachments retrieved", attachments);
+        return TimesheetApiResponse.Success("Attachments retrieved", attachments);
     }
 }
 

@@ -1,14 +1,11 @@
 using HRManagement.Domain.Models.Tables;
-using HRManagement.Domain.SeedWork;
 using HRManagement.Application.Interfaces;
 using HRManagement.MsSQL.Base;
 using Microsoft.EntityFrameworkCore;
 
 namespace HRManagement.MsSQL.Timesheet;
 
-
-
-public class TimesheetSubmissionRepository(AppDbContext dbContext) 
+public class TimesheetSubmissionRepository(AppDbContext dbContext)
     : TimesheetBaseRepository<TimesheetSubmission>(dbContext), ITimesheetSubmissionRepository
 {
     public async Task<TimesheetSubmission?> GetSubmissionAsync(int employeeId, int year, int month)
@@ -30,11 +27,24 @@ public class TimesheetSubmissionRepository(AppDbContext dbContext)
     {
         var subs = await dbContext.TimesheetSubmissions
             .AsNoTracking()
-            .Where(s => s.Status == 0 && !s.IsDeleted).OrderBy(s => s.SubmittedDate).ToListAsync();
+            .Where(s => s.Status == 0 && !s.IsDeleted)
+            .OrderBy(s => s.SubmittedDate)
+            .ToListAsync();
 
-        var ids = subs.Select(s => s.EmployeeId).ToList();
-        var emps = await dbContext.Employee.Where(e => ids.Contains(e.Id)).ToListAsync();
-        foreach (var s in subs) s.Employee = emps.FirstOrDefault(e => e.Id == s.EmployeeId);
+        var ids = subs.Select(s => s.EmployeeId).Distinct().ToList();
+        var emps = await dbContext.Employee
+            .AsNoTracking()
+            .Where(e => ids.Contains(e.Id))
+            .ToDictionaryAsync(e => e.Id);
+
+        foreach (var s in subs)
+        {
+            if (emps.TryGetValue(s.EmployeeId, out var emp))
+            {
+                s.Employee = emp;
+            }
+        }
+
         return subs;
     }
 
@@ -42,11 +52,24 @@ public class TimesheetSubmissionRepository(AppDbContext dbContext)
     {
         var subs = await dbContext.TimesheetSubmissions
             .AsNoTracking()
-            .Where(s => !s.IsDeleted).OrderByDescending(s => s.SubmittedDate).ToListAsync();
+            .Where(s => !s.IsDeleted)
+            .OrderByDescending(s => s.SubmittedDate)
+            .ToListAsync();
 
-        var ids = subs.Select(s => s.EmployeeId).ToList();
-        var emps = await dbContext.Employee.Where(e => ids.Contains(e.Id)).ToListAsync();
-        foreach (var s in subs) s.Employee = emps.FirstOrDefault(e => e.Id == s.EmployeeId);
+        var ids = subs.Select(s => s.EmployeeId).Distinct().ToList();
+        var emps = await dbContext.Employee
+            .AsNoTracking()
+            .Where(e => ids.Contains(e.Id))
+            .ToDictionaryAsync(e => e.Id);
+
+        foreach (var s in subs)
+        {
+            if (emps.TryGetValue(s.EmployeeId, out var emp))
+            {
+                s.Employee = emp;
+            }
+        }
+
         return subs;
     }
 
@@ -55,17 +78,47 @@ public class TimesheetSubmissionRepository(AppDbContext dbContext)
     {
         return await dbContext.TimesheetDayComments
             .AsNoTracking()
-            .Where(c => c.SubmissionId == submissionId && !c.IsDeleted).OrderBy(c => c.CommentDate).ToListAsync();
+            .Where(c => c.SubmissionId == submissionId && !c.IsDeleted)
+            .OrderBy(c => c.CommentDate)
+            .ToListAsync();
     }
 
-    public async Task SaveDayCommentsAsync(int submissionId, IEnumerable<TimesheetDayComment> comments)
+    public async Task SaveDayCommentsAsync(int submissionId, IEnumerable<TimesheetDayComment> comments, int actionerId = 0)
     {
-        var existing = await dbContext.TimesheetDayComments.Where(c => c.SubmissionId == submissionId && !c.IsDeleted).ToListAsync();
-        foreach (var old in existing) old.IsDeleted = true;
-        await dbContext.TimesheetDayComments.AddRangeAsync(comments);
-        await dbContext.SaveChangesAsync();
+        var commentList = comments
+            .Select(c => c.Id == 0
+                ? c
+                : new TimesheetDayComment(submissionId, c.CommentDate, c.Comment, actionerId > 0 ? actionerId : c.CreatedBy))
+            .ToList();
+
+        async Task PersistAsync()
+        {
+            var existing = await dbContext.TimesheetDayComments
+                .Where(c => c.SubmissionId == submissionId && !c.IsDeleted)
+                .ToListAsync();
+
+            foreach (var old in existing)
+            {
+                old.SetDelete(actionerId);
+            }
+
+            await dbContext.TimesheetDayComments.AddRangeAsync(commentList);
+            await dbContext.SaveChangesAsync();
+        }
+
+        if (dbContext.Database.IsRelational())
+        {
+            var strategy = dbContext.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await dbContext.Database.BeginTransactionAsync();
+                await PersistAsync();
+                await transaction.CommitAsync();
+            });
+        }
+        else
+        {
+            await PersistAsync();
+        }
     }
 }
-
-
-

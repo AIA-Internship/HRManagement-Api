@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using Microsoft.AspNetCore.Http;
 using HRManagement.Domain.Models.Constants;
@@ -25,7 +26,7 @@ public class GetUpdateRequestQuery(int? status) : IRequest<ApiResponse<List<Empl
                 throw new ApiException("Nothing found", StatusCodes.Status404NotFound, ExceptionConstants.UpdateRequestNotFound);
             }
             
-            return ApiHelperResponse.Success("data retrieved successfully", domainRequests);
+            return TimesheetApiResponse.Success("data retrieved successfully", domainRequests);
         }
     }
 }

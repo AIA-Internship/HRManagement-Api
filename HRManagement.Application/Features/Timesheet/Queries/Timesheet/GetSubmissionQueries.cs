@@ -63,7 +63,7 @@ public class GetSubmissionStatusQuery(int year, int month)
                     RevisionNote = submission.RevisionNote
                 };
  
-            return ApiHelperResponse.Success("Submission status retrieved successfully.", result);
+            return TimesheetApiResponse.Success("Submission status retrieved successfully.", result);
         }
  
         private static string MapStatus(int status) => status switch
@@ -126,7 +126,7 @@ public class GetSubmissionHistoryQuery : IRequest<ApiResponse<List<SubmissionHis
                 RevisionNote = s.RevisionNote
             }).ToList();
 
-            return ApiHelperResponse.Success("Submission history retrieved successfully.", result);
+            return TimesheetApiResponse.Success("Submission history retrieved successfully.", result);
         }
 
         private static string MapStatus(int status) => status switch

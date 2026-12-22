@@ -334,6 +334,175 @@
     font-size: 0.62rem;
 }
 
+.calendar-leave-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 5px;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.calendar-leave-note {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-width: 100%;
+    padding: 5px 7px;
+    border-radius: 6px;
+    line-height: 1.25;
+    overflow: hidden;
+    text-align: left;
+}
+
+.calendar-leave-note.leave-approved {
+    color: #1E40AF;
+    background: #EFF6FF;
+    border: 1px solid #DBEAFE;
+    border-left: 3px solid #2563EB;
+}
+
+.calendar-leave-note.leave-halfday.leave-approved {
+    color: #115E59;
+    background: #F0FDFA;
+    border: 1px solid #CCFBF1;
+    border-left: 3px solid #0D9488;
+}
+
+.calendar-leave-note.leave-pending {
+    color: #92400E;
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-left: 3px solid #D97706;
+}
+
+.calendar-leave-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
+}
+
+.calendar-leave-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.calendar-leave-tags {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+}
+
+.calendar-leave-tag {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 999px;
+    font-size: 0.56rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.calendar-leave-tag.is-halfday {
+    background: rgba(13, 148, 136, 0.14);
+    color: #0F766E;
+}
+
+.calendar-leave-tag.is-pending {
+    background: rgba(217, 119, 6, 0.16);
+    color: #B45309;
+}
+
+.calendar-leave-tag.is-approved {
+    background: rgba(37, 99, 235, 0.12);
+    color: #1D4ED8;
+}
+
+.calendar-leave-desc {
+    display: block;
+    font-size: 0.62rem;
+    font-weight: 600;
+    opacity: 0.85;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.calendar-leave-note.is-compact {
+    padding: 4px 7px;
+    margin-bottom: 4px;
+}
+
+.leave-info-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 18px;
+    border-radius: 10px;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-left: 4px solid #2563EB;
+    text-align: left;
+}
+
+.leave-info-banner.has-halfday {
+    border-left-color: #0D9488;
+}
+
+.leave-info-banner.has-pending {
+    border-left-color: #D97706;
+    background: #FFFDF7;
+}
+
+.leave-info-banner-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.leave-info-banner-title {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #1E293B;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.leave-info-banner-hint {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #475569;
+}
+
+.leave-info-banner-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.leave-info-banner-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    color: #334155;
+}
+
 .work-item-small {
     background: rgba(241, 65, 108, 0.05);
     border-radius: 6px;

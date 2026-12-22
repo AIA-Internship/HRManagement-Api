@@ -95,7 +95,7 @@ public class TimesheetSubmissionsController : ValidateController<TimesheetSubmis
 
     // Generates overview report for supervisors to see pending approvals
     [HttpGet("supervisor/report")]
-    [Authorize]
+    [Authorize(Roles = "Supervisor")]
     [ProducesResponseType(typeof(ApiResponse<SupervisorApprovalReportDto>), 200)]
 
     [ProducesResponseType(401)]

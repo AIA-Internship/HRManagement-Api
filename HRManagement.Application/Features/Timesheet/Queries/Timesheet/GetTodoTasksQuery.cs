@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using HRManagement.Application.Interfaces;
 using HRManagement.Domain.Models.Payload.TimesheetDtos.Queries.Dto;
@@ -32,7 +33,7 @@ public class GetTodoTasksQuery : IRequest<ApiResponse<List<TodoTaskResponseDto>>
                 IsCompleted = t.IsCompleted
             }).ToList();
 
-            return ApiHelperResponse.Success("To-do tasks retrieved successfully.", result);
+            return TimesheetApiResponse.Success("To-do tasks retrieved successfully.", result);
         }
     }
 }

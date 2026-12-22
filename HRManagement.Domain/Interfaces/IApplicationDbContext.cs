@@ -25,6 +25,7 @@ public interface IApplicationDbContext
     public DbSet<Permission> Permission { get; set; }
     public DbSet<RolePermission> RolePermission { get; set; }
     public DbSet<Notification> Notifications { get; set; }
+    public DbSet<LeaveRequestModel> LeaveRequest { get; set; }
     
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

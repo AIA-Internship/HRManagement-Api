@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using Microsoft.AspNetCore.Http;
 using HRManagement.Domain.Models.Constants;
@@ -32,7 +33,7 @@ public class GetEmployeeListQuery : IRequest<ApiResponse<List<EmployeeListItemDt
                 EmployeeStatus = employee.TypeName
             }).ToList();
 
-            return ApiHelperResponse.Success("Employee List Data Retrieved successfully", response);
+            return TimesheetApiResponse.Success("Employee List Data Retrieved successfully", response);
         }
     }
 }

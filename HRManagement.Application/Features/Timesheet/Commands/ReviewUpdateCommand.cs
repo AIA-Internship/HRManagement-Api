@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using HRManagement.Application.Interfaces;
 using HRManagement.Domain.Models.Payload.EmployeeDtos.Commands.Dto;
@@ -20,7 +21,7 @@ public class ReviewUpdateCommand(ReviewUpdateRequestDto decision) : IRequest<Api
             var updateRequest = await requestRepository.GetByIdWithEmployeeAsync(command.Decision.RequestId, ct);
             if (updateRequest == null)
             {
-                return ApiHelperResponse.Failed<string>("Request not found.");
+                return TimesheetApiResponse.Failed<string>("Request not found.");
             }
 
             if (command.Decision.IsApproved)
@@ -33,7 +34,7 @@ public class ReviewUpdateCommand(ReviewUpdateRequestDto decision) : IRequest<Api
             }
 
             await appDbContext.SaveChangesAsync(ct);
-            return ApiHelperResponse.Success<string>("Review processed successfully.", "Success");
+            return TimesheetApiResponse.Success<string>("Review processed successfully.", "Success");
         }
     }
 }

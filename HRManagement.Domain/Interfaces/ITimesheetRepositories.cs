@@ -14,7 +14,7 @@ public interface ITimesheetEntryRepository : IRepository<TimesheetEntry>
     Task<List<TimesheetEntry>> GetEntriesByDateAsync(int employeeId, DateOnly date);
     Task<List<TimesheetEntry>> GetEntriesByMonthAsync(int employeeId, int year, int month);
     Task<List<TimesheetEntry>> GetEntriesByWeekAsync(int employeeId, DateOnly weekStart, DateOnly weekEnd);
-    Task SaveDailyEntriesAsync(int employeeId, DateOnly date, IEnumerable<TimesheetEntry> entries);
+    Task SaveDailyEntriesAsync(int employeeId, DateOnly date, IEnumerable<TimesheetEntry> entries, int actionerId = 0);
     Task<List<DateOnly>> GetMissingEntryDatesAsync(int employeeId, int year, int month);
     Task<List<TimesheetEntry>> GetAllEntriesByMonthForAllEmployeesAsync(int year, int month);
 }
@@ -27,7 +27,7 @@ public interface ITimesheetSubmissionRepository : IRepository<TimesheetSubmissio
     Task<List<TimesheetSubmission>> GetPendingSubmissionsAsync();
     Task<List<TimesheetSubmission>> GetAllSubmissionsAsync();
     Task<List<TimesheetDayComment>> GetCommentsBySubmissionAsync(int submissionId);
-    Task SaveDayCommentsAsync(int submissionId, IEnumerable<TimesheetDayComment> comments);
+    Task SaveDayCommentsAsync(int submissionId, IEnumerable<TimesheetDayComment> comments, int actionerId = 0);
 }
 
 // ── To-Do Tasks ──────────────────────────────────────────────────

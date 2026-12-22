@@ -34,7 +34,7 @@ public class GetSupervisorDashboardQuery : IRequest<ApiResponse<SupervisorDashbo
             
             if (string.IsNullOrEmpty(supervisorEmail))
             {
-                return ApiHelperResponse.Failed<SupervisorDashboardResponseDto>("Sesi Anda telah kedaluwarsa atau tidak valid. Silakan login kembali.");
+                return TimesheetApiResponse.Failed<SupervisorDashboardResponseDto>("Sesi Anda telah kedaluwarsa atau tidak valid. Silakan login kembali.");
             }
 
             var roles = await appDbContext.Roles.AsNoTracking().ToListAsync(cancellationToken);
@@ -43,27 +43,28 @@ public class GetSupervisorDashboardQuery : IRequest<ApiResponse<SupervisorDashbo
             
             if (supervisorRole == null || employeeRole == null)
             {
-                return ApiHelperResponse.Failed<SupervisorDashboardResponseDto>("Roles configuration tidak valid. Harap hubungi administrator.");
+                return TimesheetApiResponse.Failed<SupervisorDashboardResponseDto>("Roles configuration tidak valid. Harap hubungi administrator.");
             }
 
             var supervisor = await appDbContext.Employee.FirstOrDefaultAsync(e => e.EmployeeEmail == supervisorEmail, cancellationToken);
             if (supervisor == null)
             {
-                return ApiHelperResponse.Failed<SupervisorDashboardResponseDto>("Akun Supervisor Anda tidak ditemukan di database. Harap hubungi administrator.");
+                return TimesheetApiResponse.Failed<SupervisorDashboardResponseDto>("Akun Supervisor Anda tidak ditemukan di database. Harap hubungi administrator.");
             }
 
             if (supervisor.RoleId != supervisorRole.Id)
             {
-                return ApiHelperResponse.Failed<SupervisorDashboardResponseDto>("Akses Ditolak. Halaman ini membutuhkan hak akses level Supervisor.");
+                return TimesheetApiResponse.Failed<SupervisorDashboardResponseDto>("Akses Ditolak. Halaman ini membutuhkan hak akses level Supervisor.");
             }
 
             var supervisorName = supervisor.FullName;
 
-            // Filter interns (Relaxed to show all active interns for data visibility)
-            var activeInterns = await appDbContext.Employee
-                .AsNoTracking()
-                .Where(e => e.RoleId == employeeRole.Id && e.IsActive && !e.IsDeleted)
-                .ToListAsync(cancellationToken);
+            // Filter strictly to active employees assigned to this supervisor
+            var activeInterns = await TimesheetSupervisorScope.GetAssignedInternsAsync(
+                appDbContext,
+                supervisor,
+                employeeRole.Id,
+                cancellationToken);
             
             var internIds = activeInterns.Select(i => i.Id).ToList();
 
@@ -274,7 +275,7 @@ public class GetSupervisorDashboardQuery : IRequest<ApiResponse<SupervisorDashbo
                 RecentActivity = recentActivity
             };
 
-            return ApiHelperResponse.Success("Supervisor dashboard retrieved successfully.", result);
+            return TimesheetApiResponse.Success("Supervisor dashboard retrieved successfully.", result);
         }
     }
 }
@@ -309,7 +310,7 @@ public class GetApprovalReportQuery : IRequest<ApiResponse<SupervisorApprovalRep
 
                 if (string.IsNullOrEmpty(supervisorEmail))
                 {
-                    return ApiHelperResponse.Failed<SupervisorApprovalReportDto>("Sesi Anda telah kedaluwarsa. Silakan login kembali.");
+                    return TimesheetApiResponse.Failed<SupervisorApprovalReportDto>("Sesi Anda telah kedaluwarsa. Silakan login kembali.");
                 }
 
                 var roles = await appDbContext.Roles.AsNoTracking().ToListAsync(cancellationToken);
@@ -318,26 +319,27 @@ public class GetApprovalReportQuery : IRequest<ApiResponse<SupervisorApprovalRep
                 
                 if (supervisorRole == null || employeeRole == null)
                 {
-                    return ApiHelperResponse.Failed<SupervisorApprovalReportDto>("Roles configuration tidak valid. Harap hubungi administrator.");
+                    return TimesheetApiResponse.Failed<SupervisorApprovalReportDto>("Roles configuration tidak valid. Harap hubungi administrator.");
                 }
 
                 var supervisor = await appDbContext.Employee.FirstOrDefaultAsync(e => e.EmployeeEmail == supervisorEmail, cancellationToken);
                 if (supervisor == null)
                 {
-                    return ApiHelperResponse.Failed<SupervisorApprovalReportDto>("Akun Supervisor tidak ditemukan.");
+                    return TimesheetApiResponse.Failed<SupervisorApprovalReportDto>("Akun Supervisor tidak ditemukan.");
                 }
 
                 // Internal Roles check
                 if (supervisor.RoleId != supervisorRole.Id)
                 {
-                    return ApiHelperResponse.Failed<SupervisorApprovalReportDto>("Akses Ditolak. Halaman ini hanya untuk Supervisor.");
+                    return TimesheetApiResponse.Failed<SupervisorApprovalReportDto>("Akses Ditolak. Halaman ini hanya untuk Supervisor.");
                 }
 
-                // All active interns
-                var interns = await appDbContext.Employee
-                    .AsNoTracking()
-                    .Where(e => e.RoleId == employeeRole.Id && e.IsActive && !e.IsDeleted)
-                    .ToListAsync(cancellationToken);
+                // Active employees assigned to this supervisor
+                var interns = await TimesheetSupervisorScope.GetAssignedInternsAsync(
+                    appDbContext,
+                    supervisor,
+                    employeeRole.Id,
+                    cancellationToken);
                 
                 var internIdList = interns.Select(i => i.Id).ToList();
 
@@ -459,11 +461,11 @@ public class GetApprovalReportQuery : IRequest<ApiResponse<SupervisorApprovalRep
                     ApprovalHistory = history
                 };
 
-                return ApiHelperResponse.Success("Approval report retrieved successfully.", result);
+                return TimesheetApiResponse.Success("Approval report retrieved successfully.", result);
             }
             catch (Exception ex)
             {
-                return ApiHelperResponse.Failed<SupervisorApprovalReportDto>($"Internal Error: {ex.Message}");
+                return TimesheetApiResponse.Failed<SupervisorApprovalReportDto>($"Internal Error: {ex.Message}");
             }
         }
 
@@ -490,7 +492,8 @@ public class GetTimesheetReviewQuery : IRequest<ApiResponse<SupervisorReviewResp
     public class Handler(
         ITimesheetEntryRepository entryRepository,
         ITimesheetSubmissionRepository submissionRepository,
-        IApplicationDbContext appDbContext)
+        IApplicationDbContext appDbContext,
+        ICurrentUserService currentUserService)
         : IRequestHandler<GetTimesheetReviewQuery, ApiResponse<SupervisorReviewResponseDto>>
     {
         public async Task<ApiResponse<SupervisorReviewResponseDto>> Handle(
@@ -513,7 +516,7 @@ public class GetTimesheetReviewQuery : IRequest<ApiResponse<SupervisorReviewResp
                 
                 if (s != null) s.Employee = await appDbContext.Employee.FirstOrDefaultAsync(e => e.Id == s.EmployeeId, cancellationToken);
                 
-                if (s == null) return ApiHelperResponse.Failed<SupervisorReviewResponseDto>("Submission not found.");
+                if (s == null) return TimesheetApiResponse.Failed<SupervisorReviewResponseDto>("Submission not found.");
 
                 submissionId = s.Id;
                 employeeId = s.EmployeeId;
@@ -548,7 +551,7 @@ public class GetTimesheetReviewQuery : IRequest<ApiResponse<SupervisorReviewResp
                 else 
                 {
                     var employee = await appDbContext.Employee.FindAsync(new object[] { request.EmployeeId.Value }, cancellationToken);
-                    if (employee == null) return ApiHelperResponse.Failed<SupervisorReviewResponseDto>("Employee not found.");
+                    if (employee == null) return TimesheetApiResponse.Failed<SupervisorReviewResponseDto>("Employee not found.");
 
                     submissionId = 0;
                     employeeId = request.EmployeeId.Value;
@@ -561,7 +564,7 @@ public class GetTimesheetReviewQuery : IRequest<ApiResponse<SupervisorReviewResp
 
             if (employeeId == 0)
             {
-                return ApiHelperResponse.Failed<SupervisorReviewResponseDto>("Review target not found.");
+                return TimesheetApiResponse.Failed<SupervisorReviewResponseDto>("Review target not found.");
             }
 
             var activeEmployee = await appDbContext.Employee
@@ -572,7 +575,16 @@ public class GetTimesheetReviewQuery : IRequest<ApiResponse<SupervisorReviewResp
                     cancellationToken);
             if (activeEmployee is null)
             {
-                return ApiHelperResponse.Failed<SupervisorReviewResponseDto>("Only active employees can be reviewed.");
+                return TimesheetApiResponse.Failed<SupervisorReviewResponseDto>("Only active employees can be reviewed.");
+            }
+
+            if (!await TimesheetSupervisorScope.CanSupervisorAccessEmployeeAsync(
+                appDbContext,
+                currentUserService,
+                employeeId,
+                cancellationToken))
+            {
+                return TimesheetApiResponse.Failed<SupervisorReviewResponseDto>("Access denied. You can only review timesheets for your assigned employees.");
             }
 
             var entries = await entryRepository
@@ -590,6 +602,16 @@ public class GetTimesheetReviewQuery : IRequest<ApiResponse<SupervisorReviewResp
                 entries,
                 holidays,
                 comments);
+
+            // Fetch leaves for this month
+            var monthStart = new DateOnly(year, month, 1);
+            var monthEnd = new DateOnly(year, month, DateTime.DaysInMonth(year, month));
+            var leavesByDate = await TimesheetLeaveResolver.GetLeavesByDateAsync(
+                appDbContext,
+                employeeId,
+                monthStart,
+                monthEnd,
+                cancellationToken);
 
             // Build monthly day cells
             var days = entries
@@ -615,10 +637,28 @@ public class GetTimesheetReviewQuery : IRequest<ApiResponse<SupervisorReviewResp
                             2 => "Meeting Room",
                             _ => "Unknown"
                         }
-                    }).ToList()
+                    }).ToList(),
+                    Leaves = leavesByDate.GetValueOrDefault(dg.Key, [])
                 })
                 .OrderBy(d => d.Date)
                 .ToList();
+
+            var existingReviewDates = days.Select(d => d.Date).ToHashSet(StringComparer.Ordinal);
+            foreach (var (leaveDate, dayLeaves) in leavesByDate)
+            {
+                var dateKey = leaveDate.ToString("yyyy-MM-dd");
+                if (!existingReviewDates.Contains(dateKey))
+                {
+                    days.Add(new MonthlyDayCellDto
+                    {
+                        Date = dateKey,
+                        TotalMinutes = 0,
+                        Leaves = dayLeaves
+                    });
+                }
+            }
+
+            days = days.OrderBy(d => d.Date, StringComparer.Ordinal).ToList();
 
             var dayCommentDtos = comments.Select(c => new DayCommentResponseDto
             {
@@ -652,7 +692,7 @@ public class GetTimesheetReviewQuery : IRequest<ApiResponse<SupervisorReviewResp
                 Days = days
             };
 
-            return ApiHelperResponse.Success("Timesheet review data retrieved successfully.", result);
+            return TimesheetApiResponse.Success("Timesheet review data retrieved successfully.", result);
         }
     }
 }
@@ -681,7 +721,7 @@ public class GetProjectListQuery : IRequest<ApiResponse<List<ProjectDto>>>
                 Status = p.Status == 0 ? "Running" : "Finished"
             }).ToList();
 
-            return ApiHelperResponse.Success("Projects retrieved successfully.", result);
+            return TimesheetApiResponse.Success("Projects retrieved successfully.", result);
         }
     }
 }
@@ -712,14 +752,14 @@ public class GetSupervisorNotificationsQuery : IRequest<ApiResponse<SupervisorTi
             var supervisorEmail = currentUserService.Email;
             if (string.IsNullOrWhiteSpace(supervisorEmail))
             {
-                return ApiHelperResponse.Failed<SupervisorTimesheetNotificationsDto>("Sesi Anda telah kedaluwarsa. Silakan login kembali.");
+                return TimesheetApiResponse.Failed<SupervisorTimesheetNotificationsDto>("Sesi Anda telah kedaluwarsa. Silakan login kembali.");
             }
 
             var roles = await appDbContext.Roles.AsNoTracking().ToListAsync(cancellationToken);
             var supervisorRole = roles.FirstOrDefault(r => string.Equals(r.Name, "Supervisor", StringComparison.OrdinalIgnoreCase));
             if (supervisorRole is null)
             {
-                return ApiHelperResponse.Failed<SupervisorTimesheetNotificationsDto>("Roles configuration tidak valid.");
+                return TimesheetApiResponse.Failed<SupervisorTimesheetNotificationsDto>("Roles configuration tidak valid.");
             }
 
             var supervisor = await appDbContext.Employee
@@ -730,12 +770,12 @@ public class GetSupervisorNotificationsQuery : IRequest<ApiResponse<SupervisorTi
 
             if (supervisor is null)
             {
-                return ApiHelperResponse.Failed<SupervisorTimesheetNotificationsDto>("Akun Supervisor tidak ditemukan.");
+                return TimesheetApiResponse.Failed<SupervisorTimesheetNotificationsDto>("Akun Supervisor tidak ditemukan.");
             }
 
             if (supervisor.RoleId != supervisorRole.Id)
             {
-                return ApiHelperResponse.Failed<SupervisorTimesheetNotificationsDto>("Akses Ditolak. Halaman ini hanya untuk Supervisor.");
+                return TimesheetApiResponse.Failed<SupervisorTimesheetNotificationsDto>("Akses Ditolak. Halaman ini hanya untuk Supervisor.");
             }
 
             var rows = await appDbContext.Notifications
@@ -766,7 +806,7 @@ public class GetSupervisorNotificationsQuery : IRequest<ApiResponse<SupervisorTi
                 EmailSent = n.EmailSent
             }).ToList();
 
-            return ApiHelperResponse.Success(
+            return TimesheetApiResponse.Success(
                 "Timesheet notifications retrieved successfully.",
                 new SupervisorTimesheetNotificationsDto
                 {

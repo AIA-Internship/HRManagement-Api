@@ -1,7 +1,7 @@
 @page "/Timesheet/Employee/Report"
 @using HRManagement.Web.Pages.Modules.Timesheet
 @using HRManagement.Web.Models.Shared
-@inject IConfiguration Configuration
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @model HRManagement.Web.Pages.Modules.Timesheet.ReportModel
 @{
     ViewData["Title"] = "Timesheet Report";
@@ -55,19 +55,6 @@
         .report-table tbody tr:hover {
             background: #F9FAFB;
         }
-
-        .status-badge {
-            padding: 6px 16px;
-            border-radius: 20px;
-            font-size: 0.75rem;
-            font-weight: 700;
-            display: inline-block;
-            min-width: 120px;
-        }
-        .status-needs-approval { background: #FFF4CC; color: #E4A900; }
-        .status-approved { background: #DCF5E3; color: #2EAA55; }
-        .status-revision { background: #FDE8EE; color: var(--brand-red); }
-        .status-draft { background: #F1F1F4; color: #7E8299; }
 
         .btn-export-icon {
             color: #181C32;
@@ -171,10 +158,21 @@
     <script>
         window.timesheetApiBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(apiBaseUrl));
     </script>
+    <script src="~/apps/modules/timesheet/js/timesheet-navigation.js" asp-append-version="true"></script>
     <script src="~/apps/modules/timesheet/js/timesheet-management.js" asp-append-version="true"></script>
     <script src="~/apps/modules/timesheet/js/timesheet-export.js" asp-append-version="true"></script>
     <script>
         const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[ch]);
+        }
 
         let allHistoryData = [];
 
@@ -197,7 +195,7 @@
 
                 const json = await res.json();
                 if (json.isError) {
-                    document.getElementById('history_tbody').innerHTML = `<tr><td colspan="3" class="text-center text-danger fw-bold py-10">${json.message}</td></tr>`;
+                    document.getElementById('history_tbody').innerHTML = `<tr><td colspan="3" class="text-center text-danger fw-bold py-10">${escapeHtml(json.message || json.statusMessage || 'Failed to load history.')}</td></tr>`;
                     return;
                 }
 
@@ -253,16 +251,16 @@
                 let exportBtn = '';
 
                 if (item.status === 'Approved') {
-                    statusBadge = '<span class="status-badge status-approved">Approved</span>';
+                    statusBadge = '<span class="badge-pill-status badge-pill-approved">Approved</span>';
                     exportBtn = `<button class="btn-export-icon" onclick="exportTimesheet(${item.year}, ${item.month})"><i class="bi bi-download"></i></button>`;
                 } else if (item.status === 'Waiting for Approval' || item.status === 'Waiting' || item.status === 'Pending') {
-                    statusBadge = '<span class="status-badge status-needs-approval">Needs Approval</span>';
+                    statusBadge = '<span class="badge-pill-status badge-pill-needs-approval">Needs Approval</span>';
                     exportBtn = `<button class="btn-export-icon" style="color: #D0D3DC; cursor: not-allowed;" disabled><i class="bi bi-download"></i></button>`;
                 } else if (item.status === 'Need Revision' || item.status === 'Revision') {
-                    statusBadge = '<span class="status-badge status-revision">Need Revision</span>';
+                    statusBadge = '<span class="badge-pill-status badge-pill-revision">Need Revision</span>';
                     exportBtn = `<button class="btn-export-icon" style="color: #D0D3DC; cursor: not-allowed;" disabled><i class="bi bi-download"></i></button>`;
                 } else {
-                    statusBadge = `<span class="status-badge status-draft">${item.status || 'Draft'}</span>`;
+                    statusBadge = `<span class="badge-pill-status badge-pill-draft">${escapeHtml(item.status || 'Draft')}</span>`;
                     exportBtn = `<button class="btn-export-icon" style="color: #D0D3DC; cursor: not-allowed;" disabled><i class="bi bi-download"></i></button>`;
                 }
 

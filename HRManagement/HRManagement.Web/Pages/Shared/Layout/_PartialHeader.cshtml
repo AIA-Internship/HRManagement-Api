@@ -55,7 +55,7 @@
                                     Mark all read
                                 </button>
                             </div>
-                            <span id="ts_notif_count_label" class="text-white fs-8 opacity-75 mt-1">Timesheet updates</span>
+                            <span id="ts_notif_count_label" class="text-white fs-8 opacity-75 mt-1 d-none"></span>
                         </div>
                         <!--end::Heading-->
                         <!--begin::Notification list-->
@@ -64,16 +64,9 @@
                         </div>
                         <!--end::Notification list-->
                         <!--begin::Footer-->
-                        <div class="py-3 px-6 d-flex align-items-center justify-content-between border-top">
+                        <div id="ts_notif_footer" class="py-3 px-6 text-center border-top d-none">
                             <a id="ts_notif_footer_link" href="/Timesheet/Supervisor/Report" class="btn btn-sm btn-light-danger fw-bold d-none">
                                 View Approval Center
-                            </a>
-                            <a href="/Account/Login" onclick="event.preventDefault(); window.aiaAuth.signOut();" class="btn btn-color-gray-600 btn-active-color-danger ms-auto">
-                                Sign Out
-                                <i class="ki-duotone ki-exit-right fs-5 ms-1">
-                                    <span class="path1"></span>
-                                    <span class="path2"></span>
-                                </i>
                             </a>
                         </div>
                         <!--end::Footer-->

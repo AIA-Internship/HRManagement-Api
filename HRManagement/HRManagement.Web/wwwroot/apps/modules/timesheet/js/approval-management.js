@@ -8,6 +8,16 @@
 
 const _indonesianMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[ch]);
+}
+
 async function loadApprovalData() {
     const tbody = document.getElementById('approval_tbody');
     const emptyState = document.getElementById('approval_empty_state');
@@ -123,9 +133,9 @@ async function loadApprovalData() {
             <tr onclick="window.location.href='${reviewUrl}'" style="cursor: pointer;">
                 <td>
                     <div class="d-flex align-items-center gap-3">
-                        <div class="employee-avatar">${initials}</div>
+                        <div class="employee-avatar">${escapeHtml(initials)}</div>
                         <div>
-                            <div class="employee-name">${h.employeeName}</div>
+                            <div class="employee-name">${escapeHtml(h.employeeName)}</div>
                         </div>
                     </div>
                 </td>
@@ -134,7 +144,7 @@ async function loadApprovalData() {
                 </td>
                 <td>
                     <span class="badge ${statusClass} badge-pill-status">
-                        ${statusIcon} ${h.unifiedStatus}
+                        ${statusIcon} ${escapeHtml(h.unifiedStatus)}
                     </span>
                 </td>
                 <td class="text-end">

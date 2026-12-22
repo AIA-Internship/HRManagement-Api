@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using Microsoft.AspNetCore.Http;
 using HRManagement.Application.Interfaces;
@@ -26,7 +27,7 @@ public class GetMyProfileQuery : IRequest<ApiResponse<EmployeeProfileResponseDto
                 throw new ApiException("Not found", StatusCodes.Status404NotFound, ExceptionConstants.EmployeeNotFound);
             }
             
-            return ApiHelperResponse.Success("data retrieved successfully", profile);
+            return TimesheetApiResponse.Success("data retrieved successfully", profile);
         }
     }
 }

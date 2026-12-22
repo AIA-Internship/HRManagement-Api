@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using HRManagement.Domain.Models.Payload.EmployeeDtos.Commands.Dto;
 using HRManagement.Application.Interfaces;
@@ -25,14 +26,14 @@ public class ResetPasswordHandler : IRequestHandler<ResetPasswordCommand, ApiRes
         var user = await _context.Users
             .FirstOrDefaultAsync(u => u.EmployeeEmail == request.request.Email, cancellationToken);
 
-        if (user == null) return ApiHelperResponse.Failed<string>("Users not found.");
+        if (user == null) return TimesheetApiResponse.Failed<string>("Users not found.");
 
         var newHashPassword = _hasher.Hash(request.request.NewPassword);
         
         user.ChangePassword(newHashPassword, user.Id);
         
         await _context.SaveChangesAsync(cancellationToken);
-        return ApiHelperResponse.Success("Password reset successfully.");
+        return TimesheetApiResponse.Success("Password reset successfully.");
     }
 }
 

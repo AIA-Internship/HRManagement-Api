@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using Microsoft.AspNetCore.Http;
 using HRManagement.Application.Interfaces;
@@ -68,7 +69,7 @@ public class UpdateEmployeeCommand(int Id, UpdateEmployeeRequestDto commandDto) 
 
             await requestRepository.AddAsync(req, ct);
             await appDbContext.SaveChangesAsync(ct);
-            return ApiHelperResponse.Success<string>("Update request submitted successfully. Awaiting HR approval.", "Success");
+            return TimesheetApiResponse.Success<string>("Update request submitted successfully. Awaiting HR approval.", "Success");
         }
     }
 }

@@ -29,6 +29,12 @@ public class AppDbContext : DbContext, IApplicationDbContext
     public virtual DbSet<TodoTask> TodoTasks { get; set; }
     public virtual DbSet<Notification> Notifications { get; set; }
 
+    public virtual DbSet<LeaveAttachment> LeaveAttachment { get; set; }
+    public virtual DbSet<LeaveRequestModel> LeaveRequest { get; set; }
+    public virtual DbSet<LeaveRequestHistory> LeaveRequestHistory { get; set; }
+    public virtual DbSet<LeaveBalanceModel> LeaveBalanceModel { get; set; }
+    public virtual DbSet<LeaveTableConfig> LeaveTableConfig { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

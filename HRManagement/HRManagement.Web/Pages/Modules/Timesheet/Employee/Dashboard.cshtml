@@ -240,6 +240,7 @@
     <script>
         window.timesheetApiBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize((Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7089").TrimEnd('/')));
     </script>
+    <script src="~/apps/modules/timesheet/js/timesheet-navigation.js" asp-append-version="true"></script>
     <script src="~/apps/modules/timesheet/js/timesheet-management.js" asp-append-version="true"></script>
     <script src="~/apps/modules/timesheet/js/dashboard.js" asp-append-version="true"></script>
     <script>

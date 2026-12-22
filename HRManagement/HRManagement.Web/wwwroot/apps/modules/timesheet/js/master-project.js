@@ -9,12 +9,27 @@
 // ── Shared Utilities ─────────────────────────────────────────
 
 function getAuthHeaders() {
-    const token = localStorage.getItem('aia_jwt_token');
+    const token = window.aiaAuth?.getToken?.()
+        || window.aiaAuth?.get?.()?.token
+        || localStorage.getItem('aia_access_token')
+        || localStorage.getItem('aia_jwt_token')
+        || sessionStorage.getItem('aia_access_token')
+        || sessionStorage.getItem('aia_jwt_token');
     const headers = { 'Content-Type': 'application/json' };
     if (token) {
         headers['Authorization'] = `Bearer ${token}`;
     }
     return headers;
+}
+
+function escapeHtml(text) {
+    return String(text ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[ch]);
 }
 
 function showMasterToast(message, type = 'success') {
@@ -26,7 +41,7 @@ function showMasterToast(message, type = 'success') {
         document.body.appendChild(toast);
     }
     toast.className = `master-toast ${type}`;
-    toast.innerHTML = `<i class="bi bi-${type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'}"></i> ${message}`;
+    toast.innerHTML = `<i class="bi bi-${type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'}"></i> ${escapeHtml(message)}`;
     toast.classList.add('show');
     clearTimeout(toast._timer);
     toast._timer = setTimeout(() => toast.classList.remove('show'), 3000);
@@ -173,7 +188,11 @@ async function initEditProject() {
     });
     document.getElementById('btn_discard_changes')?.addEventListener('click', () => {
         showConfirmModal('Are you sure you want to discard your changes? Any unsaved changes will be lost.', () => {
-            window.location.href = '/Timesheet/Supervisor/Projects';
+            if (window.timesheetGoBack) {
+                window.timesheetGoBack('/Timesheet/Supervisor/Projects');
+            } else {
+                window.location.href = '/Timesheet/Supervisor/Projects';
+            }
         });
     });
     document.getElementById('confirm_modal_cancel')?.addEventListener('click', closeConfirmModal);
@@ -386,7 +405,13 @@ async function submitProjectUpdate() {
         }
 
         showMasterToast('Projects updated successfully!', 'success');
-        setTimeout(() => window.location.href = '/Timesheet/Supervisor/Projects', 1200);
+        setTimeout(() => {
+            if (window.timesheetGoBack) {
+                window.timesheetGoBack('/Timesheet/Supervisor/Projects');
+            } else {
+                window.location.href = '/Timesheet/Supervisor/Projects';
+            }
+        }, 1200);
     } catch (err) {
         console.error('Submit failed:', err);
         showMasterToast(err.message || 'Failed to update. Please try again.', 'error');

@@ -15,8 +15,8 @@ public class UserRepository : BaseRepository<Users>, IUserRepository
         string cleanEmail = email.Trim().ToLower();
 
         var user = await _dbContext
-            .Include(u => u.Role) 
-            .ThenInclude(r => r.RolePermissions) 
+            .Include(u => u.Role)
+            .ThenInclude(r => r.RolePermissions)
             .ThenInclude(rp => rp.Permission)
             .AsNoTracking()
             .Where(u => u.EmployeeEmail.ToLower() == email.ToLower() && !u.IsDeleted)

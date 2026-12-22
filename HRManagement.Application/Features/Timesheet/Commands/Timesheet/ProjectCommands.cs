@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using HRManagement.Application.Interfaces;
 using HRManagement.Domain.Models.Payload.TimesheetDtos.Commands.Dto;
@@ -32,7 +33,7 @@ public class CreateProjectCommand(CreateProjectRequestDto requestDto)
             var project = new TimesheetProject(dto.Name, dto.Description, dto.ProjectLeader, actionerId);
             await projectRepository.AddAsync(project);
 
-            return ApiHelperResponse.Success("Project created successfully.", "Success");
+            return TimesheetApiResponse.Success("Project created successfully.", "Success");
         }
     }
 }
@@ -63,13 +64,13 @@ public class UpdateProjectCommand(int projectId, UpdateProjectRequestDto request
             var project = await projectRepository.GetByIdAsync(command.ProjectId);
             if (project == null)
             {
-                return ApiHelperResponse.Failed<string>("Project not found.");
+                return TimesheetApiResponse.Failed<string>("Project not found.");
             }
 
             project.UpdateDetails(dto.Name, dto.Description, dto.ProjectLeader, dto.Status, actionerId);
             await projectRepository.UpdateAsync(project);
 
-            return ApiHelperResponse.Success("Project updated successfully.", "Success");
+            return TimesheetApiResponse.Success("Project updated successfully.", "Success");
         }
     }
 }
@@ -100,7 +101,7 @@ public class BulkUpsertProjectsCommand(BulkUpsertProjectsRequestDto requestDto)
 
             if (dto.Projects == null || dto.Projects.Count == 0)
             {
-                return ApiHelperResponse.Failed<string>("Project list cannot be empty.");
+                return TimesheetApiResponse.Failed<string>("Project list cannot be empty.");
             }
 
             // Validate: all rows must have Name and ProjectLeader
@@ -110,7 +111,7 @@ public class BulkUpsertProjectsCommand(BulkUpsertProjectsRequestDto requestDto)
 
             if (invalid)
             {
-                return ApiHelperResponse.Failed<string>("All projects must have a Name and Project Leader.");
+                return TimesheetApiResponse.Failed<string>("All projects must have a Name and Project Leader.");
             }
 
             // Fetch all existing non-deleted projects
@@ -125,7 +126,8 @@ public class BulkUpsertProjectsCommand(BulkUpsertProjectsRequestDto requestDto)
             // Soft-delete projects that are no longer in the list
             foreach (var existing in existingProjects.Where(p => !submittedIds.Contains(p.Id)))
             {
-                await projectRepository.DeleteAsync(existing);
+                existing.SetDelete(actionerId);
+                await projectRepository.UpdateAsync(existing);
             }
 
             // Upsert each row
@@ -151,14 +153,14 @@ public class BulkUpsertProjectsCommand(BulkUpsertProjectsRequestDto requestDto)
                     }
                     catch (DbUpdateException)
                     {
-                        return ApiHelperResponse.Failed<string>($"Project name '{item.ProjectName}' already exists.");
+                        return TimesheetApiResponse.Failed<string>($"Project name '{item.ProjectName}' already exists.");
                     }
                 }
             }
 
             await projectRepository.SaveChangesAsync();
 
-            return ApiHelperResponse.Success("Projects updated successfully.", "Success");
+            return TimesheetApiResponse.Success("Projects updated successfully.", "Success");
         }
     }
 }
@@ -174,7 +176,8 @@ public class DeleteProjectCommand(int projectId)
     public int ProjectId { get; } = projectId;
 
     public class Handler(
-        ITimesheetProjectRepository projectRepository)
+        ITimesheetProjectRepository projectRepository,
+        ICurrentUserService currentUserService)
         : IRequestHandler<DeleteProjectCommand, ApiResponse<string>>
     {
         public async Task<ApiResponse<string>> Handle(
@@ -184,11 +187,12 @@ public class DeleteProjectCommand(int projectId)
             var project = await projectRepository.GetByIdAsync(command.ProjectId);
             if (project == null)
             {
-                return ApiHelperResponse.Failed<string>("Project not found.");
+                return TimesheetApiResponse.Failed<string>("Project not found.");
             }
 
-            await projectRepository.DeleteAsync(project);
-            return ApiHelperResponse.Success("Project deleted successfully.", "Success");
+            project.SetDelete(currentUserService.UserId);
+            await projectRepository.UpdateAsync(project);
+            return TimesheetApiResponse.Success("Project deleted successfully.", "Success");
         }
     }
 }

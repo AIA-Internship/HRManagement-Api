@@ -19,7 +19,8 @@
                 Subtitle = "Manage holidays or import from Excel",
                 Breadcrumbs = new List<BreadcrumbItem> {
                     new BreadcrumbItem { Title = "Dashboard", Url = "/Timesheet/Supervisor/Dashboard" },
-                    new BreadcrumbItem { Title = "Master Holiday", Url = "/Timesheet/Supervisor/Holiday" }
+                    new BreadcrumbItem { Title = "Master Holiday", Url = "/Timesheet/Supervisor/Holiday" },
+                    new BreadcrumbItem { Title = "Edit Holiday" }
                 },
                 RenderActions = Html.Raw(@"
                     <div class='d-flex gap-3'>
@@ -78,6 +79,7 @@
 </div>
 
 @section Scripts {
+    <script src="~/apps/modules/timesheet/js/timesheet-navigation.js" asp-append-version="true"></script>
     <!-- Using SheetJS for client-side Excel parsing -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
     <script src="~/apps/modules/timesheet/js/master-holiday.js" asp-append-version="true"></script>

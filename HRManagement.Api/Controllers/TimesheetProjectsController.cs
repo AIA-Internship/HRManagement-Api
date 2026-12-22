@@ -12,7 +12,7 @@ using HRManagement.Domain.Models.Response.Shared;
 
 namespace HRManagement.Controllers;
 
-// [Authorize] - Temporarily disabled for debugging
+[Authorize]
 [ApiController]
 [Route("api/timesheet/projects")]
 public class TimesheetProjectsController : ValidateController<TimesheetProjectsController>
@@ -54,7 +54,7 @@ public class TimesheetProjectsController : ValidateController<TimesheetProjectsC
     // Creates a single project (supervisor only)
 
     [HttpPost]
-    // [Authorize(Roles = "Supervisor")]
+    [Authorize(Roles = "Supervisor")]
     [ProducesResponseType(typeof(ApiResponse<string>), 200)]
     [ProducesResponseType(400)]
     [ProducesResponseType(401)]
@@ -105,7 +105,7 @@ public class TimesheetProjectsController : ValidateController<TimesheetProjectsC
     // Creates new, updates existing, and soft-deletes removed projects in one transaction.
 
     [HttpPut("bulk")]
-    // [Authorize] // Temporarily relaxed from [Authorize(Roles = "Supervisor")] for debugging
+    [Authorize(Roles = "Supervisor")]
     [ProducesResponseType(typeof(ApiResponse<string>), 200)]
     [ProducesResponseType(400)]
     [ProducesResponseType(401)]

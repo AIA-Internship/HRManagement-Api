@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using System.Net;
 using AutoMapper;
@@ -29,7 +30,7 @@ public class GetEmployeeProfileByDisplayIdQuery(string displayId) : IRequest<Api
                 );
             }
 
-            return ApiHelperResponse.Success("Employee Profile Retrieved Successfully", employee);
+            return TimesheetApiResponse.Success("Employee Profile Retrieved Successfully", employee);
         }
     }
 }

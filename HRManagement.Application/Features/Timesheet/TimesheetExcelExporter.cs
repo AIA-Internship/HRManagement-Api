@@ -245,16 +245,25 @@ public sealed class TimesheetExcelExporter : ITimesheetExcelExporter
             if (hasWork)
             {
                 var hours = Math.Round(dayData!.TotalMinutes / 60.0, 2, MidpointRounding.AwayFromZero);
+                var leaveItems = dayData.Leaves ?? [];
+                var leaveTasks = leaveItems
+                    .Select(l => !string.IsNullOrWhiteSpace(l.Description)
+                        ? $"{(string.IsNullOrWhiteSpace(l.DisplayLabel) ? "LEAVE" : l.DisplayLabel.Trim())} - {l.Description.Trim()}"
+                        : (string.IsNullOrWhiteSpace(l.DisplayLabel) ? "LEAVE" : l.DisplayLabel.Trim()))
+                    .Select(t => SanitizeXmlText(t));
                 var taskText = string.Join("\n", (dayData.Tasks ?? [])
                     .Where(t => !string.IsNullOrWhiteSpace(t))
-                    .Select(t => SanitizeXmlText(t).Trim()));
+                    .Select(t => SanitizeXmlText(t).Trim())
+                    .Concat(leaveTasks));
                 var locText = string.Join(", ", (dayData.Locations ?? [])
                     .Where(l => !string.IsNullOrWhiteSpace(l))
                     .Select(l => l.Trim())
+                    .Concat(leaveItems.Count > 0 ? ["LEAVE"] : [])
                     .Distinct(StringComparer.OrdinalIgnoreCase));
                 var projText = string.Join(", ", (dayData.Projects ?? [])
                     .Where(p => !string.IsNullOrWhiteSpace(p))
                     .Select(p => p.Trim())
+                    .Concat(leaveItems.Select(l => string.IsNullOrWhiteSpace(l.DisplayLabel) ? "LEAVE" : l.DisplayLabel.Trim()))
                     .Distinct(StringComparer.OrdinalIgnoreCase));
 
                 SetNumberCell(cellD, hours);

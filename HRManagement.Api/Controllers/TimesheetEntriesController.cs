@@ -147,12 +147,24 @@ public class TimesheetEntriesController : ValidateController<TimesheetEntriesCon
         if (result.IsError || result.Content is null)
         {
             var message = result.StatusMessage ?? "Could not load timesheet data.";
+            if (message.Contains("Access denied", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("not authorized", StringComparison.OrdinalIgnoreCase))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, result);
+            }
             if (message.Contains("not found", StringComparison.OrdinalIgnoreCase))
             {
                 return NotFound(result);
             }
 
             return BadRequest(result);
+        }
+
+        if (!string.Equals(result.Content.SubmissionStatus, "Approved", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(ApiResponse<object>.Fail(
+                "Timesheet can only be exported to Excel after the full month has been approved by your supervisor.",
+                StatusCodes.Status400BadRequest));
         }
 
         var bytes = _excelExporter.GenerateExcel(result.Content);

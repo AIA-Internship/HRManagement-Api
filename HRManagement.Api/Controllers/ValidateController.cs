@@ -1,145 +1,99 @@
-using MediatR;
-using Microsoft.AspNetCore.Mvc;
-using System.Diagnostics.Contracts;
 using CSharpFunctionalExtensions;
 using FluentValidation;
-using ValidationContext = FluentValidation.ValidationContext<object>;
-using FluentValidation.AspNetCore;
-using FluentValidation.Results;
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
+using HRManagement.Domain.Models.Response.Shared;
 
-namespace HRManagement.Controllers
+namespace HRManagement.Api.Controllers;
+
+public abstract class ValidateController<T> : ControllerBase
 {
-    public class ValidateController<TController> : ControllerBase
+    protected readonly IMediator _mediator;
+    protected readonly ILogger<T> _logger;
+    protected readonly IEnumerable<IValidator>? _validators;
+
+    protected ValidateController(IMediator mediator, ILogger<T> logger, IEnumerable<IValidator>? validators = null)
     {
-        /// <summary>
-        /// The validation helpers.
-        /// </summary>
-        private readonly IEnumerable<IValidator> validators;
+        _mediator = mediator;
+        _logger = logger;
+        _validators = validators;
+    }
 
-        /// <summary>
-        /// The logger
-        /// </summary>
-        private readonly ILogger<TController> logger;
+    public async Task<ActionResult<ApiResponse>> ValidateAndExecute<TRequest, TResponse>(TRequest request, Func<TRequest, Task<Result<ApiResponse<TResponse>>>> handler)
+    {
+        // validation could be implemented here using _validators if provided
+        var result = await handler(request).ConfigureAwait(false);
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="validators"/> class.
-        /// </summary>
-        /// <param name="validators">The validation helpers.</param>
-        /// <param name="logger">The logger.</param>
-        public ValidateController(IEnumerable<IValidator> validators, ILogger<TController> logger)
+        if (result.IsSuccess)
         {
-            this.validators = validators;
-            this.logger = logger;
+            var val = result.Value;
+            return new ApiResponse
+            {
+                Title = val.Title,
+                StatusCode = val.StatusCode,
+                IsError = val.IsError,
+                StatusMessage = val.StatusMessage,
+                Content = val.Content
+            };
         }
 
-        /// <summary>
-        /// Validates and execute the request against the provided function.
-        /// </summary>
-        /// <typeparam name="T">the result.</typeparam>
-        /// <param name="query">The request.</param>
-        /// <param name="execute">The execute function.</param>
-        /// <returns>The validation result.</returns>
-        protected async Task<ActionResult<T>> ValidateAndExecute<T>(IBaseRequest query, Func<IBaseRequest, Task<Result<T>>> execute)
+        return new ApiResponse
         {
-            Contract.Assert(execute != null);
+            Title = "Error",
+            StatusCode = 500,
+            IsError = true,
+            StatusMessage = result.Error
+        };
+    }
 
-            logger.LogTrace("Validating the query : {query} ", query);
+    public async Task<ActionResult<ApiResponse>> ValidateAndExecute<TRequest>(TRequest request, Func<TRequest, Task<Result<ApiResponse>>> handler)
+    {
+        var result = await handler(request).ConfigureAwait(false);
 
-            var validationResult = GetValidationResult(query);
-
-            if (validationResult != null && !validationResult.IsValid)
+        if (result.IsSuccess)
+        {
+            var val = result.Value;
+            return new ApiResponse
             {
-                logger.LogTrace("Query has validation errors : {request} ", query);
-                validationResult.AddToModelState(ModelState, null);
-                return BadRequest(ModelState);
-            }
-
-            var result = await execute(query).ConfigureAwait(false);
-
-            if (result.IsFailure)
-            {
-                logger.LogTrace("Query handler failed with error : {@error} ", result.Error);
-                return BadRequest(result.Error);
-            }
-
-            if (result.Value == null)
-            {
-                logger.LogTrace("Query executed successfully and returned empty result");
-                return Ok(null);
-            }
-
-            logger.LogTrace("Query executed successfully with return value {@value}", result.Value);
-            return Ok(result.Value);
+                Title = val.Title,
+                StatusCode = val.StatusCode,
+                IsError = val.IsError,
+                StatusMessage = val.StatusMessage,
+                Content = val.Content
+            };
         }
 
-        /// <summary>
-        /// Validates and execute the request against the provided function.
-        /// </summary>
-        /// <param name="command">The command.</param>
-        /// <param name="execute">The execute.</param>
-        /// <returns>The result.</returns>
-        protected async Task<ActionResult> ValidateAndExecute(IBaseRequest command, Func<IBaseRequest, Task<Result>> execute)
+        return new ApiResponse
         {
-            Contract.Assert(execute != null);
+            Title = "Error",
+            StatusCode = 500,
+            IsError = true,
+            StatusMessage = result.Error
+        };
+    }
 
-            logger.LogTrace("Validating the command : {request} ", command);
-            var validationResult = GetValidationResult(command);
+    // Support handlers that return a non-generic Result (no payload / ApiResponse wrapper)
+    public async Task<ActionResult<ApiResponse>> ValidateAndExecute<TRequest>(TRequest request, Func<TRequest, Task<Result>> handler)
+    {
+        var result = await handler(request).ConfigureAwait(false);
 
-            if (validationResult != null && !validationResult.IsValid)
+        if (result.IsSuccess)
+        {
+            return new ApiResponse
             {
-                logger.LogTrace("Command has validation errors : {@Errors} ", validationResult.Errors);
-                validationResult.AddToModelState(ModelState, null);
-                return BadRequest(ModelState);
-            }
-
-            var result = await execute(command).ConfigureAwait(false);
-
-            if (result.IsFailure)
-            {
-                logger.LogTrace("Command failed with error : {@error} ", result.Error);
-                return BadRequest(result.Error);
-            }
-
-            logger.LogTrace("Command executed successfully");
-            return Ok();
+                Title = "Success",
+                StatusCode = 200,
+                IsError = false
+            };
         }
 
-        /// <summary>
-        /// Validates the specified request.
-        /// </summary>
-        /// <param name="request">The request.</param>
-        /// <returns>Validation result</returns>
-        protected Result Validate(IBaseRequest request)
+        return new ApiResponse
         {
-            logger.LogTrace("Validating the query : {query} ", request);
-            var validationResult = GetValidationResult(request);
-            if (validationResult == null || validationResult.IsValid)
-            {
-                return Result.Success();
-            }
-
-            validationResult.AddToModelState(ModelState, null);
-            return Result.Failure("Validation errors found");
-        }
-
-        /// <summary>
-        /// Gets the validation result.
-        /// </summary>
-        /// <param name="request">The request.</param>
-        /// <returns>The validation result.</returns>
-        private FluentValidation.Results.ValidationResult GetValidationResult(IBaseRequest request)
-        {
-            if (request == null)
-            {
-                return new FluentValidation.Results.ValidationResult(new[] { new ValidationFailure("Request", "Request cannot be null") });
-            }
-
-            var context = new ValidationContext(request);
-            return validators
-                .Where(x => x.CanValidateInstancesOfType(request.GetType()))
-                   .Select(v => v.Validate(context))
-                   .FirstOrDefault() ?? new FluentValidation.Results.ValidationResult();
-        }
+            Title = "Error",
+            StatusCode = 500,
+            IsError = true,
+            StatusMessage = result.Error
+        };
     }
 }
-

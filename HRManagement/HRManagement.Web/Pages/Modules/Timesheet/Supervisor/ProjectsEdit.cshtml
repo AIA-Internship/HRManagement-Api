@@ -12,10 +12,6 @@
 <div class="d-flex flex-column flex-column-fluid mt-3 app-container-full page-wrapper-stretch">
     <div id="kt_app_content" class="app-content flex-column-fluid">
         <div id="kt_app_content_container" class="app-container container-fluid d-flex flex-column flex-column-fluid">
-            <!-- DEBUG BANNER -->
-            <div id="debug_token_banner" style="display:none; background: #fee2e2; border: 1px solid #ef4444; color: #b91c1c; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-weight: bold; text-align: center;">
-                ⚠️ DEBUG: Access Token is MISSING! Please login again.
-            </div>
 
             @await Html.PartialAsync("Layout/_PageHeader", new PageHeaderViewModel {
                 Title = "Edit Project",
@@ -87,15 +83,10 @@
 </div>
 
 @section Scripts {
+    <script src="~/apps/modules/timesheet/js/timesheet-navigation.js" asp-append-version="true"></script>
     <script src="~/apps/modules/timesheet/js/master-project.js" asp-append-version="true"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async function () {
-            const token = localStorage.getItem('aia_jwt_token');
-            const banner = document.getElementById('debug_token_banner');
-            if (!token) {
-                if (banner) banner.style.display = 'block';
-                console.error("CRITICAL: Token is missing from localStorage!");
-            }
             document.getElementById('rows_loading')?.remove();
             await initEditProject();
         });

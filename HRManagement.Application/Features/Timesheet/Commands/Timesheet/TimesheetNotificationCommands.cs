@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Application.Interfaces;
 using HRManagement.Domain.Models.Response.Shared;
 using HRManagement.Domain.Models.Tables;
@@ -64,7 +65,7 @@ public class MarkTimesheetNotificationReadCommand(int notificationId) : IRequest
                 cancellationToken);
             if (supervisor is null)
             {
-                return ApiHelperResponse.Failed<string>("Akun Supervisor tidak ditemukan.");
+                return TimesheetApiResponse.Failed<string>("Akun Supervisor tidak ditemukan.");
             }
 
             var notification = await appDbContext.Notifications
@@ -77,7 +78,7 @@ public class MarkTimesheetNotificationReadCommand(int notificationId) : IRequest
 
             if (notification is null)
             {
-                return ApiHelperResponse.Failed<string>("Notification not found.");
+                return TimesheetApiResponse.Failed<string>("Notification not found.");
             }
 
             if (!notification.IsRead)
@@ -86,7 +87,7 @@ public class MarkTimesheetNotificationReadCommand(int notificationId) : IRequest
                 await appDbContext.SaveChangesAsync(cancellationToken);
             }
 
-            return ApiHelperResponse.Success("Notification marked as read.", "Success");
+            return TimesheetApiResponse.Success("Notification marked as read.", "Success");
         }
     }
 }
@@ -108,7 +109,7 @@ public class MarkAllTimesheetNotificationsReadCommand : IRequest<ApiResponse<str
                 cancellationToken);
             if (supervisor is null)
             {
-                return ApiHelperResponse.Failed<string>("Akun Supervisor tidak ditemukan.");
+                return TimesheetApiResponse.Failed<string>("Akun Supervisor tidak ditemukan.");
             }
 
             var unread = await appDbContext.Notifications
@@ -129,7 +130,7 @@ public class MarkAllTimesheetNotificationsReadCommand : IRequest<ApiResponse<str
                 await appDbContext.SaveChangesAsync(cancellationToken);
             }
 
-            return ApiHelperResponse.Success("All notifications marked as read.", "Success");
+            return TimesheetApiResponse.Success("All notifications marked as read.", "Success");
         }
     }
 }

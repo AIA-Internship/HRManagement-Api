@@ -161,6 +161,7 @@
 </div>
 
 @section Scripts {
+    <script src="~/apps/modules/timesheet/js/timesheet-navigation.js" asp-append-version="true"></script>
     <script src="~/apps/modules/timesheet/js/timesheet-management.js" asp-append-version="true"></script>
     <script>
         window.timesheetApiBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize((Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7089").TrimEnd('/')));
@@ -240,6 +241,8 @@
             // Trigger re-render from the shared production script
             if (typeof renderCurrentState === 'function') {
                 renderCurrentState();
+            } else if (typeof syncTimesheetViewUrlState === 'function') {
+                syncTimesheetViewUrlState();
             }
         }
 

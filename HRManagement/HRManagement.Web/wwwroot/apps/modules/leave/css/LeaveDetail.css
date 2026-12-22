@@ -1,0 +1,263 @@
+﻿body {
+}
+
+/* LeaveDetail specific styles (moved from inline styles in LeaveDetail.cshtml) */
+.pdf-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 0.9rem;
+}
+
+.timeline-card {
+    height: 80%;
+}
+
+.request-summary {
+    border-left: 6px solid #10B981; /* ketebalan bisa diubah */
+    height:110px;
+/*    justify-content:space-between;*/
+}
+
+/* status border colors applied dynamically */
+.request-summary.status-pending {
+    border-left-color: #FFDE58;
+}
+.request-summary.status-approved {
+    border-left-color: #10B981;
+}
+.request-summary.status-rejected {
+    border-left-color: #DC2626;
+}
+
+.first_row_info{
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    height: 80px;
+}
+
+.date_info {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    height: 45px
+}
+
+.badge{
+    justify-content: space-between;
+}
+
+.icon{
+    color: black !important;
+}
+
+.icon_detail {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: #D32F52 !important;
+}
+
+.rotate-icon {
+    transform: rotate(45deg);
+}
+
+.text_desc {
+    text-align: justify;
+    color: #4B5563;
+}
+
+.pending_status {
+    background-color: #FEF3C7 !important;
+    color: #92400E;
+    width: 90px;
+    border-radius: 5rem;
+    padding-right: 0.8rem;
+    justify-content: space-around;
+}
+
+.approved_status {
+    background-color: #D1FAE5 !important;
+    color: #065F46;
+    border-radius: 5rem;
+    padding-right: 1rem;
+    justify-content: space-around;
+    width: 95px;
+}
+
+.rejected_status {
+    background-color: #FFE4E6 !important;
+    color: #D31145;
+    border-radius: 5rem;
+    width:90px;
+    padding-right: 0.8rem;
+    justify-content: space-around;
+}
+
+.timeline-icon {
+    background-color: #E5E7EB;
+}
+
+/* Timeline specific styles */
+.timeline {
+    position: relative;
+}
+.timeline li {
+    display: flex;
+    align-items: flex-start;
+}
+.timeline-marker {
+    width: 44px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    margin: 0;
+}
+.timeline-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+
+
+.timeline-card {
+    display: flex;
+    flex-direction: column;
+}
+
+.timeline-scroll {
+    flex: 1;
+    overflow-y: auto;
+    max-height: 500px;
+    padding-right: 8px;
+}
+
+
+/* ===========================
+   Action Buttons
+=========================== */
+
+.action-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 16px;
+}
+
+.btn-outline-action {
+    height: 43px;
+    background-color: #fff !important;
+    color: #D31145 !important;
+    border: 1px solid #D31145 !important;
+    border-radius: 12px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-shadow: 0 4px 14px rgba(211, 17, 69, 0.15);
+    transition: all .2s ease;
+}
+
+#cancelBtn{
+    width: 110px;
+}
+#editBtn {
+    width: 95px;
+}
+
+.btn-outline-action:hover {
+    background-color: #D31145 !important;
+    border-color: #D31145 !important;
+    color: #fff !important;
+}
+
+.btn-outline-action i {
+    color: inherit;
+}
+
+.timeline-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.timeline .timeline-icon {
+    border: none !important;
+    box-shadow: none !important;
+}
+
+    /* Created */
+    .timeline-icon.created {
+        background-color: #E5E7EB;
+        color: #6B7280;
+    }
+
+    /* Edited */
+    .timeline-icon.edited {
+        background-color: #FEF3C7;
+        color: #D97706;
+    }
+
+    /* Approved */
+    .timeline-icon.approved {
+        background-color: #D1FAE5;
+        color: #059669;
+    }
+
+    /* Rejected */
+    .timeline-icon.rejected {
+        background-color: #FFE4E6;
+        color: #DC2626;
+    }
+
+    .timeline-icon.created i {
+        color: #6B7280 !important;
+    }
+
+    .timeline-icon.edited i {
+        color: #D97706 !important;
+    }
+
+    .timeline-icon.approved i {
+        color: #059669 !important;
+    }
+
+    .timeline-icon.rejected i {
+        color: #DC2626 !important;
+    }
+
+    .download-btn {
+        transition: all 0.2s ease;
+    }
+
+    .download-btn:hover {
+        background-color: red;
+        border-color: red;
+        color: white;
+    }
+
+.aia-page-header-title-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.aia-page-header-title {
+    display: flex;
+    flex-direction: column;
+}
+
+    .aia-page-header-title h1 {
+        margin: 0;
+    }
+
+.aia-page-header-subtitle {
+    margin-top: 4px;
+}

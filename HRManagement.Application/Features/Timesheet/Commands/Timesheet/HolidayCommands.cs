@@ -1,15 +1,15 @@
-using HRManagement.Domain.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using MediatR;
-using Microsoft.EntityFrameworkCore;
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Application.Interfaces;
 using HRManagement.Domain.Models.Payload.TimesheetDtos.Commands.Dto;
 using HRManagement.Domain.Models.Response.Shared;
 using HRManagement.Domain.Models.Tables;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
 
 namespace HRManagement.Application.Commands.Timesheet
 {
@@ -22,14 +22,19 @@ namespace HRManagement.Application.Commands.Timesheet
     public class BulkUpsertHolidaysCommandHandler : IRequestHandler<BulkUpsertHolidaysCommand, ApiResponse<string>>
     {
         private readonly IApplicationDbContext _dbContext;
+        private readonly ICurrentUserService _currentUserService;
 
-        public BulkUpsertHolidaysCommandHandler(IApplicationDbContext dbContext)
+        public BulkUpsertHolidaysCommandHandler(
+            IApplicationDbContext dbContext,
+            ICurrentUserService currentUserService)
         {
             _dbContext = dbContext;
+            _currentUserService = currentUserService;
         }
 
         public async Task<ApiResponse<string>> Handle(BulkUpsertHolidaysCommand request, CancellationToken cancellationToken)
         {
+            var actionerId = request.ActionerId > 0 ? request.ActionerId : _currentUserService.UserId;
             var holidaysToUpsert = request.Dto.Holidays;
             var existingHolidays = await _dbContext.TimesheetHolidays
                 .ToListAsync(cancellationToken);
@@ -40,38 +45,39 @@ namespace HRManagement.Application.Commands.Timesheet
             foreach (var holidayDto in holidaysToUpsert)
             {
                 // Find by ID first, or fallback to matching Date (to catch soft-deleted or existing dates)
-                var existing = existingHolidays.FirstOrDefault(p => (holidayDto.Id.HasValue && p.Id == holidayDto.Id) || p.HolidayDate.Date == holidayDto.HolidayDate.Date);
-                
+                var existing = existingHolidays.FirstOrDefault(p =>
+                    (holidayDto.Id.HasValue && p.Id == holidayDto.Id) ||
+                    p.HolidayDate.Date == holidayDto.HolidayDate.Date);
+
                 if (existing != null)
                 {
-                    // Update and Undelete if necessary
-                    existing.UpdateDetails(holidayDto.HolidayDate, holidayDto.HolidayName, holidayDto.Description, 0);
-                    if (existing.IsDeleted) existing.SetDelete(0); // Undelete logic (assuming SetDelete toggles or there's a way. Let's set IsDeleted manually or via domain method. Usually IsDeleted = false is enough, but I'll use standard assignment)
-                    existing.IsDeleted = false;
+                    existing.UpdateDetails(holidayDto.HolidayDate, holidayDto.HolidayName, holidayDto.Description, actionerId);
+                    if (existing.IsDeleted)
+                    {
+                        existing.IsDeleted = false;
+                        existing.MarkAsModified(actionerId);
+                    }
                     processedHolidays.Add(existing);
                 }
                 else
                 {
-                    // Add new safely
-                    var newHoliday = new TimesheetHoliday(holidayDto.HolidayDate, holidayDto.HolidayName, holidayDto.Description, 0);
+                    var newHoliday = new TimesheetHoliday(holidayDto.HolidayDate, holidayDto.HolidayName, holidayDto.Description, actionerId);
                     await _dbContext.TimesheetHolidays.AddAsync(newHoliday, cancellationToken);
-                    existingHolidays.Add(newHoliday); // Prevent duplicates in the same payload
+                    existingHolidays.Add(newHoliday);
                     processedHolidays.Add(newHoliday);
                 }
             }
 
             // 2. Process Deletions (Soft Delete)
-            // Delete those that are currently active but were not processed in the payload
             var holidaysToDelete = existingHolidays.Where(p => !p.IsDeleted && !processedHolidays.Contains(p)).ToList();
 
             foreach (var holiday in holidaysToDelete)
             {
-                // We mark it as deleted so it doesn't show up but remains in history
-                holiday.SetDelete(0);
+                holiday.SetDelete(actionerId);
             }
 
             await _dbContext.SaveChangesAsync(cancellationToken);
-            return ApiResponse<string>.Success("Holidays updated successfully.");
+            return TimesheetApiResponse.Success("Holidays updated successfully.", "Success");
         }
     }
 
@@ -84,36 +90,28 @@ namespace HRManagement.Application.Commands.Timesheet
     public class DeleteHolidayCommandHandler : IRequestHandler<DeleteHolidayCommand, ApiResponse<string>>
     {
         private readonly IApplicationDbContext _dbContext;
+        private readonly ICurrentUserService _currentUserService;
 
-        public DeleteHolidayCommandHandler(IApplicationDbContext dbContext)
+        public DeleteHolidayCommandHandler(
+            IApplicationDbContext dbContext,
+            ICurrentUserService currentUserService)
         {
             _dbContext = dbContext;
+            _currentUserService = currentUserService;
         }
 
         public async Task<ApiResponse<string>> Handle(DeleteHolidayCommand request, CancellationToken cancellationToken)
         {
+            var actionerId = request.ActionerId > 0 ? request.ActionerId : _currentUserService.UserId;
             var holiday = await _dbContext.TimesheetHolidays
                 .FirstOrDefaultAsync(h => h.Id == request.Id && !h.IsDeleted, cancellationToken);
-            
-            if (holiday == null) return ApiHelperResponse.Failed<string>("Holiday not found.");
 
-            holiday.SetDelete(0);
+            if (holiday == null) return TimesheetApiResponse.Failed<string>("Holiday not found.");
+
+            holiday.SetDelete(actionerId);
             await _dbContext.SaveChangesAsync(cancellationToken);
 
-            return ApiResponse<string>.Success("Holiday deleted successfully.");
+            return TimesheetApiResponse.Success("Holiday deleted successfully.", "Success");
         }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -59,7 +59,7 @@
                     <div style="flex: 1; display: flex; justify-content: flex-end;">
                         <div class="btn-group-actions d-flex align-items-center gap-3">
                             <button class="btn-today-white shadow-sm" style="border-radius: 8px; font-weight: 700; padding: 10px 16px;" onclick="currentDate = new Date(); renderCurrentState();">Today</button>
-                            <button class="shadow-sm" id="btn_view_timesheet" style="border-radius: 8px; font-weight: 700; padding: 10px 16px; background: white; color: var(--brand-red); border: 1px solid var(--brand-red); transition: all 0.2s;" onclick="window.location.href='/Timesheet/Employee/Report'">View Timesheet</button>
+                            <button class="shadow-sm" id="btn_view_timesheet" style="border-radius: 8px; font-weight: 700; padding: 10px 16px; background: white; color: var(--brand-red); border: 1px solid var(--brand-red); transition: all 0.2s;" onclick="window.location.href='/Timesheet/Employee/ReportDetail?year=' + currentDate.getFullYear() + '&month=' + (currentDate.getMonth() + 1)">View Timesheet</button>
                             <button class="shadow-sm d-none" id="btn_edit_timesheet" style="border-radius: 8px; font-weight: 700; padding: 10px 16px; background: var(--brand-red); color: white; border: 1px solid var(--brand-red); transition: all 0.2s;" onclick="window.location.href='/Timesheet/Employee/Entry'"><i class="bi bi-pencil-square me-2 text-white"></i> Edit Timesheet</button>
                         </div>
                     </div>
@@ -129,7 +129,7 @@
 </div>
 
 <!-- FLOATING ACTION BUTTON (FAB) -->
-<a href="javascript:void(0)" onclick="window.location.href='/Timesheet/Employee/Entry?date=' + (new Date().toISOString().split('T')[0])" 
+<a href="javascript:void(0)" onclick="window.location.href='/Timesheet/Employee/Entry?date=' + (typeof formatLocalDateKey === 'function' ? formatLocalDateKey(new Date()) : new Date().toISOString().split('T')[0])" 
    class="btn btn-icon btn-danger shadow-lg rounded-circle" 
    style="position: fixed; bottom: 40px; right: 40px; width: 65px; height: 65px; z-index: 1000; transition: all 0.2s; box-shadow: 0 10px 20px rgba(211,17,69,0.3) !important; background-color: #B21B38 !important; border: none;"
    onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
@@ -196,5 +196,6 @@
     <script>
         window.timesheetApiBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize((Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7089").TrimEnd('/')));
     </script>
+    <script src="~/apps/modules/timesheet/js/timesheet-navigation.js" asp-append-version="true"></script>
     <script src="~/apps/modules/timesheet/js/timesheet-management.js" asp-append-version="true"></script>
 }

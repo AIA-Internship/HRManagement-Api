@@ -36,6 +36,20 @@ public class TimesheetEntryResponseDto
     public string Location { get; set; } = string.Empty;
 }
 
+// ── Leave Integration ─────────────────────────────────────────────────────────
+
+public class TimesheetLeaveDayDto
+{
+    public int LeaveId { get; set; }
+    public string Date { get; set; } = string.Empty;
+    public string LeaveType { get; set; } = string.Empty;
+    public string DisplayLabel { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public decimal DayAmount { get; set; }
+    public bool IsHalfDay { get; set; }
+    public string Status { get; set; } = string.Empty;
+}
+
 // ── Daily View ────────────────────────────────────────────────────────────────
 
 public class DailyTimesheetResponseDto
@@ -46,6 +60,7 @@ public class DailyTimesheetResponseDto
     public string SupervisorRemark { get; set; } = string.Empty;
     public string SubmissionStatus { get; set; } = "Not Submitted";
     public List<TimesheetEntryResponseDto> Entries { get; set; } = new();
+    public List<TimesheetLeaveDayDto> Leaves { get; set; } = new();
 }
 
 // ── Weekly View ───────────────────────────────────────────────────────────────
@@ -65,6 +80,7 @@ public class WeeklyDayRowDto
     public List<string> Locations { get; set; } = new();
     public string Remark { get; set; } = string.Empty;
     public bool HasComment { get; set; }
+    public List<TimesheetLeaveDayDto> Leaves { get; set; } = new();
 }
 
 public class WeeklyTimesheetResponseDto
@@ -104,6 +120,7 @@ public class MonthlyDayCellDto
     public string Remark { get; set; } = string.Empty;
     public string SupervisorRemark { get; set; } = string.Empty;
     public List<TimesheetEntryResponseDto> Entries { get; set; } = new();
+    public List<TimesheetLeaveDayDto> Leaves { get; set; } = new();
 }
 
 public class MonthlyTimesheetResponseDto

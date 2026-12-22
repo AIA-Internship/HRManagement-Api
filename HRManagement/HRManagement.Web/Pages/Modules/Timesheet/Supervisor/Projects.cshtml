@@ -67,17 +67,10 @@
 </div>
 
 @section Scripts {
+    <script src="~/apps/modules/timesheet/js/timesheet-navigation.js" asp-append-version="true"></script>
     <script src="~/apps/modules/timesheet/js/master-project.js" asp-append-version="true"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async function () {
-            const token = localStorage.getItem('aia_jwt_token');
-            const banner = document.getElementById('debug_token_banner');
-            if (!token) {
-                if (banner) banner.style.display = 'block';
-                console.error("CRITICAL: Token is missing from localStorage!");
-            } else {
-                console.log("DEBUG: Token found, length:", token.length);
-            }
             await initProjectList();
         });
     </script>

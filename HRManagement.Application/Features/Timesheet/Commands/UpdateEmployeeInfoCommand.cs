@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using Microsoft.AspNetCore.Http;
 using HRManagement.Domain.Models.Payload.EmployeeDtos.Commands.Dto;
@@ -61,7 +62,7 @@ public class UpdateEmployeeInfoCommand(string EmployeeDisplayId, UpdateEmploymen
             await context.SaveChangesAsync(cancellationToken);
             
             const string message = "Employee Employment Information Updated Successfully";
-            return ApiHelperResponse.Success<string>(message, message);
+            return TimesheetApiResponse.Success<string>(message, message);
         }
     }
 }

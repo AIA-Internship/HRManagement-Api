@@ -244,7 +244,9 @@
 <div class="review-page-container">
     <!-- Breadcrumb -->
     <div class="mb-2 d-flex align-items-center gap-2 text-muted fs-8 fw-bold">
-        <a href="/Timesheet/Supervisor/Report" class="text-muted text-hover-primary">Timesheet</a>
+        <a href="/Timesheet/Supervisor/Dashboard" class="text-muted text-hover-primary">Dashboard</a>
+        <i class="bi bi-chevron-right fs-9"></i>
+        <a href="/Timesheet/Supervisor/Report" class="text-muted text-hover-primary">Employee Approval Center</a>
         <i class="bi bi-chevron-right fs-9"></i>
         <span class="fw-boldest" style="color:var(--brand-red);">Approval Management</span>
     </div>
@@ -306,5 +308,6 @@
 </div>
 
 @section Scripts {
+    <script src="~/apps/modules/timesheet/js/timesheet-navigation.js" asp-append-version="true"></script>
     <script src="~/apps/modules/timesheet/js/supervisor-review.js" asp-append-version="true"></script>
 }

@@ -1,3 +1,4 @@
+using HRManagement.Application.Features.Timesheet;
 using HRManagement.Domain.Interfaces;
 using HRManagement.Domain.Models.Response;
 using HRManagement.Application.Interfaces;
@@ -13,7 +14,7 @@ public class GetSupervisorLookupQuery : IRequest<ApiResponse<List<SupervisorLook
         public async Task<ApiResponse<List<SupervisorLookupResponseDto>>> Handle(GetSupervisorLookupQuery request, CancellationToken cancellationToken)
         {
             var supervisors = await employeeRepository.GetSupervisorLookupAsync(cancellationToken);
-            return ApiHelperResponse.Success("Retrieved supervisors lookup successfully", supervisors);
+            return TimesheetApiResponse.Success("Retrieved supervisors lookup successfully", supervisors);
         }
     }
 }

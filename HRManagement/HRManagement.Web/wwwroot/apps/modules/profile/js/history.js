@@ -40,11 +40,7 @@ async function fetchMyRequests() {
         console.error("Failed to fetch requests:", err);
         return [];
     }
-            ];
-
-            localStorage.setItem("requests", JSON.stringify(dummy));
 }
-    }
 
 function render() {
     const tableBody = document.getElementById("requestTableBody");
@@ -217,5 +213,3 @@ function formatDate(dateStr) {
         hour: "2-digit", minute: "2-digit", hour12: false
     });
 }
-
-});
